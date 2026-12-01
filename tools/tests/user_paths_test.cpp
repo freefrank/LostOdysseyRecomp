@@ -2,7 +2,10 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
+#include <string>
 
 namespace fs = std::filesystem;
 
@@ -13,6 +16,63 @@ static void Check(bool condition, const char* message)
         std::exit(1);
     }
 }
+
+#if !defined(_WIN32) && !LO_PLATFORM_MACOS
+static std::string ReadText(const fs::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+static void WriteText(const fs::path& path, const std::string& text)
+{
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+}
+
+// RecompLauncher's data folder takes over from the folder beside the executable.
+static void CheckLauncherData(const fs::path& root)
+{
+    const auto program = root / "launcher/usr/bin";
+    const auto recompdata = root / "launcher/recompdata";
+    fs::create_directories(program);
+    unsetenv("APPIMAGE");
+
+    // A fresh start uses the data folder at once, and makes it if needed.
+    setenv("RECOMPLAUNCHER_DATA", recompdata.c_str(), 1);
+    os::user_paths::Initialize(program);
+    Check(fs::is_directory(recompdata), "the data folder was not made");
+    Check(os::user_paths::UsePortableLayout(), "launcher data is not a portable layout");
+    Check(os::user_paths::PortableRoot(program) == recompdata, "fresh start did not use the data folder");
+    Check(fs::is_empty(recompdata), "fresh start wrote into the data folder");
+
+    // Files an earlier build left beside the executable are neither used nor copied.
+    WriteText(program / "settings.ini", "vsync=0\n");
+    WriteText(program / "save/user00/slot.bin", "save");
+    os::user_paths::Initialize(program);
+    Check(os::user_paths::PortableRoot(program) == recompdata, "earlier files kept the program folder");
+    Check(fs::is_empty(recompdata), "earlier files were copied into the data folder");
+    Check(ReadText(program / "settings.ini") == "vsync=0\n" && fs::exists(program / "save/user00/slot.bin"),
+          "the earlier files were changed");
+
+    // The data folder wins over the AppImage's XDG layout too.
+    setenv("APPIMAGE", (root / "Lost Odyssey.AppImage").c_str(), 1);
+    os::user_paths::Initialize(program);
+    Check(os::user_paths::UsePortableLayout() && os::user_paths::PortableRoot(program) == recompdata,
+          "APPIMAGE took over from the data folder");
+    unsetenv("APPIMAGE");
+
+    // Without the launcher nothing changes.
+    unsetenv("RECOMPLAUNCHER_DATA");
+    os::user_paths::Initialize(program);
+    Check(os::user_paths::PortableRoot(program) == program, "a start without the launcher used its data folder");
+    setenv("RECOMPLAUNCHER_DATA", "", 1);
+    os::user_paths::Initialize(program);
+    Check(os::user_paths::PortableRoot(program) == program, "an empty RECOMPLAUNCHER_DATA was used");
+    unsetenv("RECOMPLAUNCHER_DATA");
+    fs::remove_all(root / "launcher");
+}
+#endif
 
 int main()
 {
@@ -99,6 +159,8 @@ int main()
     Check(os::user_paths::ProfileDir() == "/var/data/profile", "Flatpak profile path mismatch");
     Check(os::user_paths::IsExecutableDirWritable(root), "existing temporary directory is not writable");
     Check(!os::user_paths::IsExecutableDirWritable(root / "missing"), "missing directory reported writable");
+    CheckLauncherData(root);
+    os::user_paths::Initialize(root / "missing");
     fs::remove_all(root, error);
 #endif
     // An explicit shared save root is independent of profile/config paths.

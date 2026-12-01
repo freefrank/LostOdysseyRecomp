@@ -1,5 +1,6 @@
 #include <cassert>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <csignal>
@@ -251,10 +252,9 @@ void WriteDiscFiles(const std::filesystem::path& dir, uint32_t disc, bool includ
     }
 }
 
-#if defined(__linux__) && !defined(__ANDROID__)
-// A complete synthetic disc, including a resource above the 4 GiB boundary.
-// Sparse padding exercises 64-bit ISO reads without real game data or a large copy.
-void WriteLinuxTestIso(const std::filesystem::path& path)
+// A complete synthetic disc. On Linux its last resource lies above the 4 GiB boundary:
+// sparse padding exercises 64-bit ISO reads without real game data or a large copy.
+void WriteTestIso(const std::filesystem::path& path, bool above4GiB = true)
 {
     constexpr uint64_t sector = 2048;
     std::vector<std::pair<std::string, std::vector<uint8_t>>> files{
@@ -286,7 +286,7 @@ void WriteLinuxTestIso(const std::filesystem::path& path)
             directory[offset + 2] = static_cast<uint8_t>(next / 4);
             directory[offset + 3] = static_cast<uint8_t>((next / 4) >> 8);
         }
-        const uint32_t fileSector = i + 1 == files.size() ? 4ULL * 1024 * 1024 * 1024 / sector + 1 : 34 + i;
+        const uint32_t fileSector = above4GiB && i + 1 == files.size() ? 4ULL * 1024 * 1024 * 1024 / sector + 1 : 34 + i;
         le32(directory.data() + offset + 4, fileSector);
         le32(directory.data() + offset + 8, data.size());
         directory[offset + 13] = static_cast<uint8_t>(name.size());
@@ -300,6 +300,8 @@ void WriteLinuxTestIso(const std::filesystem::path& path)
     out.close();
     Require(static_cast<bool>(out), "could not write synthetic ISO");
 }
+
+#if defined(__linux__) && !defined(__ANDROID__)
 
 // Run only inside an isolated Linux root with /home -> /var/home, e.g. bwrap.
 // The ordinary test suite never changes the machine's /home layout.
@@ -316,7 +318,7 @@ void RunLinuxHomeTest()
     } cleanup{root};
     fs::create_directories(root / "source");
     const auto iso = root / "source" / "disc1.iso";
-    WriteLinuxTestIso(iso);
+    WriteTestIso(iso);
     const auto scan = install::ScanContent(iso);
     Require(scan.discs.size() == 1, "synthetic ISO under /home did not scan");
     const auto canonicalRoot = fs::canonical(root);
@@ -357,7 +359,7 @@ void RunLinuxHomeTest()
     Require(slotRejected, "linked disc slot was accepted");
     std::cout << "[PASS] arbitrary links, linked slots and canonical/alias overlap remain rejected" << std::endl;
     fs::create_directories("/run/user/1000/doc/test-id");
-    WriteLinuxTestIso("/run/user/1000/doc/test-id/disc1.iso");
+    WriteTestIso("/run/user/1000/doc/test-id/disc1.iso");
     const auto portalScan = install::ScanContent("/run/user/1000/doc/test-id/disc1.iso");
     Require(portalScan.discs.size() == 1 &&
             install::InstallContent(portalScan, canonicalRoot / "portal-game").discs == std::vector<int>{1},
@@ -941,9 +943,135 @@ void RunPrepareContentTest()
     Require(rejects({"game", "--prepare-content", "--disc5=/a", "--destination=/game"}), "accepted a fifth disc slot");
     const auto equalsSign = parse({"game", "--prepare-content", "--dlc2=/dlc=a", "--destination=/game"});
     Require(equalsSign && equalsSign->sources.front() == fs::absolute("/dlc=a").lexically_normal(),"split a path containing '='");
+#if LO_PLATFORM_LINUX && !LO_PLATFORM_ANDROID
+    // Under RecompLauncher the setup step keeps game-path.txt in its data folder.
+    const auto launcherData = root / "recompdata";
+    const auto programPath = ReadText(exe / "game-path.txt");
+    setenv("RECOMPLAUNCHER_DATA", launcherData.c_str(), 1);
+    os::user_paths::Initialize(exe);
+    Require(!fs::exists(launcherData / "game-path.txt"), "launcher data copied the earlier game path");
+    Require(run({{destination}, destination}) == 0, "launcher setup failed: " + errors.str());
+    Require(ReadText(launcherData / "game-path.txt") == "game\n", "launcher setup did not write its data folder");
+    Require(ReadText(exe / "game-path.txt") == programPath, "launcher setup changed the program folder's game path");
+    unsetenv("RECOMPLAUNCHER_DATA");
+    os::user_paths::Initialize(exe);
+#endif
     os::user_paths::g_usePortableLayout = wasPortable;
     os::user_paths::g_executableDirectory = previousExecutable;
     std::cout << "[PASS] Headless import: discs, DLC, Unicode paths, retry, adoption, cancellation, rollback, arguments\n";
+}
+// The launcher runs the setup step again after every release, sometimes without the discs.
+void RunPrepareBuildVersionTest()
+{
+    namespace fs = std::filesystem;
+    const bool wasPortable = os::user_paths::UsePortableLayout();
+    const auto previousExecutable = os::user_paths::ExecutableDir();
+    const auto root = fs::temp_directory_path() /
+        ("lo-build-version-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); } } cleanup{root};
+    const auto exe = root / "portable", destination = exe / "game", marker = destination / install::BuildMarkerName;
+    fs::create_directories(exe);
+    os::user_paths::Initialize(exe);
+    const auto disc = root / "discs" / "Disc 1.iso", dlc = root / "discs" / "dlc.stfs";
+    fs::create_directories(disc.parent_path());
+    WriteTestIso(disc, false);
+    WriteTinyStfs(dlc);
+    std::ostringstream progress, errors;
+    const auto run = [&](const install::prepare_content::Request& request, const install::Cancelled& cancel = {}) {
+        progress.str(""); errors.str("");
+        return install::prepare_content::Run(request, exe, progress, errors, cancel);
+    };
+    const auto built = [&] { return progress.str().find("progress 1 Content ready") != std::string::npos; };
+    const auto alreadyBuilt = [&] { return progress.str() == "progress 1 Already built\n"; };
+    const install::prepare_content::Request request{{disc, dlc}, destination}, kept{{}, destination};
+
+    Require(run(request) == 0 && built(), "first build failed: " + errors.str());
+    Require(fs::exists(destination / "disc1/default.xex") && fs::exists(destination / "dlc"), "first build did not import the disc and DLC");
+    const auto record = ReadText(marker);
+    Require(record.starts_with("Lost Odyssey build ") && record.ends_with("\nend\n"), "finished build was not recorded");
+    Require(!fs::exists(destination / ".import.lock"), "build kept its lock");
+
+    // Same build version, same copy: returns at once without importing.
+    const auto imported = fs::last_write_time(destination / "disc1/default.xex");
+    fs::remove(exe / "game-path.txt");
+    Require(run(request) == 0 && alreadyBuilt(), "same copy was built again: " + progress.str());
+    Require(fs::last_write_time(destination / "disc1/default.xex") == imported, "already built changed the game files");
+    Require(fs::exists(exe / "game-path.txt"), "already built did not keep the game path");
+    Require(run(kept) == 0 && alreadyBuilt(), "no copy did not find the finished build");
+
+    // Another run owns the folder: neither built nor reported as built.
+    {
+        HeldLock held(destination / ".import.lock");
+        Require(run(request) == 1 && progress.str().empty() && errors.str().find("Another import owns") != std::string::npos,
+                "ran while another run held the lock");
+    }
+    fs::remove(destination / ".import.lock");
+
+    // A build cut short (no record, half a record, or an older build version) builds again.
+    const auto rebuilt = [&](const std::string& label) {
+        Require(run(request) == 0 && built() && !alreadyBuilt(), label + " was taken as finished: " + errors.str());
+        Require(ReadText(marker) == record, label + " was not recorded again");
+    };
+    fs::remove(marker);
+    rebuilt("a missing record");
+    std::ofstream(marker, std::ios::binary | std::ios::trunc) << record.substr(0, record.size() - 4);
+    rebuilt("a partial record");
+    const auto older = "Lost Odyssey build 0" + record.substr(record.find('\n'));
+    std::ofstream(marker, std::ios::binary | std::ios::trunc) << older;
+    rebuilt("an older build version");
+    // An older record is removed before anything is written, so a cancelled build is not finished.
+    std::ofstream(marker, std::ios::binary | std::ios::trunc) << older;
+    Require(run(request, [&] { return progress.str().find("Checking selected source") != std::string::npos; }) == 3,
+            "cancelled build was not reported: " + errors.str());
+    Require(!fs::exists(marker), "cancelled build still looked finished");
+    rebuilt("a cancelled build");
+
+    // A different copy builds again.
+    const auto picked = fs::last_write_time(dlc);
+    fs::last_write_time(dlc, picked + std::chrono::hours(1));
+    Require(run(request) == 0 && built() && !alreadyBuilt(), "a changed copy was taken as built");
+    fs::last_write_time(dlc, picked);
+    rebuilt("the first copy again");
+
+    // A new build version without the copy builds from what was kept, and keeps the copy's record.
+    std::ofstream(marker, std::ios::binary | std::ios::trunc) << older;
+    fs::remove(exe / "game-path.txt");
+    Require(run(kept) == 0 && built(), "build from what was kept failed: " + errors.str());
+    Require(ReadText(marker) == record && fs::exists(exe / "game-path.txt"), "build from what was kept was not recorded");
+    Require(run(request) == 0 && alreadyBuilt(), "the same copy after a build from what was kept was built again");
+    fs::remove(marker);
+    Require(run(kept) == 0 && built() && fs::exists(marker), "an unrecorded build was not rebuilt from what was kept");
+    Require(run(kept) == 0 && alreadyBuilt(), "build from what was kept was not recorded");
+
+    // Any other import into the folder (the game's own Setup) makes the record stale.
+    install::ReimportContent(install::ScanContent(dlc), destination);
+    Require(!fs::exists(marker), "an import left the record of another build");
+
+    // No copy and nothing kept: a plain last line, a failed exit, and nothing created.
+    const auto lastLine = [&] {
+        auto text = errors.str();
+        if (!text.empty() && text.back() == '\n') text.pop_back();
+        return text.substr(text.rfind('\n') == std::string::npos ? 0 : text.rfind('\n') + 1);
+    };
+    const auto empty = root / "empty-game";
+    Require(run({{}, empty}) == 1 && lastLine().find("Pick your Lost Odyssey discs again") != std::string::npos,
+            "no copy and nothing kept did not ask for the discs: " + errors.str());
+    Require(!fs::exists(empty), "a failed setup created the game folder");
+    fs::remove_all(destination / "disc1");
+    Require(run(kept) == 1 && lastLine().find("Pick your Lost Odyssey discs again") != std::string::npos,
+            "a game folder without Disc 1 was taken as kept");
+
+    // The launcher leaves the disc arguments out when the player no longer has the copy.
+    const auto utf8 = [](const fs::path& path) { const auto text = path.u8string(); return std::string(text.begin(), text.end()); };
+    std::vector<std::string> arguments{"game", "--prepare-content", "--destination=" + utf8(destination)};
+    std::vector<char*> pointers;
+    for (auto& argument : arguments) pointers.push_back(argument.data());
+    const auto parsed = install::prepare_content::ParseArguments(int(pointers.size()), pointers.data());
+    Require(parsed && parsed->sources.empty() && parsed->destination == destination, "rejected a setup without the copy");
+
+    os::user_paths::g_usePortableLayout = wasPortable;
+    os::user_paths::g_executableDirectory = previousExecutable;
+    std::cout << "[PASS] Setup build version: already built, cut-short builds, lock, changed copy, build from what was kept\n";
 }
 } // namespace
 
@@ -976,13 +1104,19 @@ int main(int argc, char** argv)
         try { RunCompactionEstimateTest(); RunGameDataSharingProbeTest(); RunSharedArchiveTest(); return 0; }
         catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
     }
+    if (argc > 1 && std::string(argv[1]) == "--prepare-build-version-test")
+    {
+        try { RunPrepareBuildVersionTest(); return 0; }
+        catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
+    }
     if (argc > 1 && std::string(argv[1]) == "--prepare-content-test")
     {
-        try { RunPrepareContentTest(); return 0; }
+        try { RunPrepareContentTest(); RunPrepareBuildVersionTest(); return 0; }
         catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
     }
     std::cout << "Starting LoImportGameTest..." << std::endl;
     RunPrepareContentTest();
+    RunPrepareBuildVersionTest();
     RunDlcIoTest();
     RunCompactionEstimateTest();
     RunGameDataSharingProbeTest();

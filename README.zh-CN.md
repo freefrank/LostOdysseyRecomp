@@ -6,6 +6,8 @@
 
 **《失落的奥德赛》Xbox 360 版的原生移植。**
 
+<a href="https://recomplauncher.com/game/lostodysseyrecomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 [![最新版本](https://img.shields.io/github/v/release/freefrank/LostOdysseyRecomp?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC)](https://github.com/freefrank/LostOdysseyRecomp/releases/latest)
 [![下载量](https://img.shields.io/github/downloads/freefrank/LostOdysseyRecomp/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/freefrank/LostOdysseyRecomp/releases)
 [![Star](https://img.shields.io/github/stars/freefrank/LostOdysseyRecomp?style=flat)](https://github.com/freefrank/LostOdysseyRecomp/stargazers)

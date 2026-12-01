@@ -145,9 +145,18 @@ class PackageAppImageTests(unittest.TestCase):
                                  (output / 'LostOdysseyRecomp-linux-x64-v0.7.3.AppImage').read_bytes())
                 self.assertEqual(archive.getmember('LostOdysseyRecomp.AppImage').mode & 0o777, 0o755)
                 profile = json.load(archive.extractfile('recomplauncher.json'))
+                # The AppImage carries the same profile at its root.
+                self.assertEqual(json.loads((destination / 'recomplauncher.json').read_text(encoding='utf-8')), profile)
                 self.assertEqual(profile['prepare']['program'], ['LostOdysseyRecomp.AppImage'])
-                self.assertEqual(profile['config'][0]['file'][0]['path'], '{config}/lost-odyssey-recomp/settings.ini')
-                self.assertEqual(profile['saves'], ['{local}/lost-odyssey-recomp/save'])
+                self.assertEqual(profile['config'][0]['file'], [{'path': '{data}/settings.ini'}])
+                self.assertEqual(profile['saves'], ['{data}/save'])
+                self.assertEqual(profile['folders'], {'saves': [{'path': '{data}/save'}],
+                                                      'mods': [{'path': '{data}/mods'}],
+                                                      'logs': [{'path': '{data}/logs'}],
+                                                      'game': [{'path': '{install}/game'}]})
+                self.assertTrue(profile['prepare']['keeps_copy'])
+                self.assertEqual(profile['prepare']['done'], ['{install}/game/disc1/default.xex'])
+                self.assertEqual(profile['start']['env'], {'LO_LOG_DIR': '{data}/logs', 'LO_NO_UPDATE': '1'})
                 rows = {row['id']: row for row in profile['settings']}
                 self.assertNotIn('backend', rows)
                 self.assertNotIn('frame_generation', rows)

@@ -691,6 +691,9 @@
     ],
     "mods": [
       {"path": "{install}/mods"}
+    ],
+    "game": [
+      {"path": "{install}/game"}
     ]
   },
   "actions": [
@@ -717,6 +720,7 @@
       "--destination={install}/game"
     ],
     "label": "Importing Lost Odyssey discs and DLC",
-    "done": ["{install}/game/disc1/default.xex"]
+    "done": ["{install}/game/disc1/default.xex"],
+    "keeps_copy": true
   }
 }
