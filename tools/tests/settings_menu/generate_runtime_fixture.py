@@ -32,6 +32,7 @@ PREAMBLE = r'''
 #include <settings/mods_page.h>
 #include <patches/mod_hot_reload.h>
 #include <settings/achievements_page.h>
+#include <updater/update.h>
 #include <os/steam_shortcut.h>
 #include <gpu/frame_plan.h>
 #include <gpu/frame_rate.h>
@@ -206,6 +207,29 @@ int main(int argc, char** argv) {
     tick();Check(settings::snapshot.rows[settings::SystemDiscordStatusRow].hidden,"Discord is hidden without desktop IPC");
     settings::row=settings::SystemUpdatesRow;tick(2);Check(settings::row==settings::SystemDebugLogRow,"navigation skips Discord without desktop IPC");
 #endif
+    settings::edit=settings::savedConfig;
+    // RecompLauncher keeps the game up to date: its runs hide the switch and leave the setting alone.
+    auto setLauncher=[](const char* value){
+#ifdef _WIN32
+        _putenv_s("RECOMPLAUNCHER",value?value:"");
+#else
+        if(value)setenv("RECOMPLAUNCHER",value,1);else unsetenv("RECOMPLAUNCHER");
+#endif
+    };
+    {
+        const bool automaticUpdates=settings::edit.automaticUpdates;
+        setLauncher("1");settings::tab=3;settings::row=settings::SystemGameLanguageRow;tick();
+        Check(settings::snapshot.rows[settings::SystemUpdatesRow].hidden,"RECOMPLAUNCHER=1 hides Automatic updates");
+        tick(2);Check(settings::row>settings::SystemUpdatesRow,"navigation skips Automatic updates under RecompLauncher");
+        settings::row=settings::SystemUpdatesRow;tick(8);
+        Check(settings::edit.automaticUpdates==automaticUpdates,"the hidden switch keeps the saved setting");
+        setLauncher("0");settings::row=settings::SystemGameLanguageRow;tick();
+        Check(!settings::snapshot.rows[settings::SystemUpdatesRow].hidden,"RECOMPLAUNCHER=0 shows Automatic updates");
+        setLauncher(nullptr);tick();
+        Check(!settings::snapshot.rows[settings::SystemUpdatesRow].hidden &&
+              settings::snapshot.rows[settings::SystemUpdatesRow].name==L"Automatic updates","Automatic updates shows without RecompLauncher");
+        tick(2);Check(settings::row==settings::SystemUpdatesRow,"navigation reaches Automatic updates without RecompLauncher");
+    }
     settings::edit=settings::savedConfig;
     // The desktop Steam action dispatches once and preserves localized results.
     settings::tab=3;settings::row=settings::SystemAddToSteamRow;tick();
