@@ -1,6 +1,9 @@
 #include <stdafx.h>
 #include <os/logger.h>
 #include "battle_menu.h"
+#include "perfect_ring.h"
+#include <kernel/memory.h>
+#include <bit>
 #include "opening_state.h"
 #include <host_ui/host_ui.h>
 
@@ -11,7 +14,56 @@ extern "C" PPC_FUNC(__imp__sub_82AC6D88);
 extern "C" PPC_FUNC(__imp__sub_82B15960);
 void ArmGuestWriteWatchpoint(uint32_t address, uint32_t length);
 
-// Observe the guest's ring update on its owning thread; never edit its values.
+namespace
+{
+    std::atomic<settings::PerfectRing>& RingMode()
+    {
+        static std::atomic<settings::PerfectRing> mode{settings::GetConfig().perfectRing};
+        return mode;
+    }
+}
+
+settings::PerfectRing debug_menu::GetPerfectRing()
+{
+    return RingMode().load(std::memory_order_relaxed);
+}
+
+void debug_menu::SetPerfectRing(settings::PerfectRing mode)
+{
+    if (mode > settings::PerfectRing::Automatic) mode = settings::PerfectRing::Off;
+    RingMode().store(mode, std::memory_order_relaxed);
+    if (!settings::SavePerfectRing(mode)) LOG_WARNING("Failed to save Perfect Ring mode");
+}
+
+// Intercept only the active ring, never global controller input.
+// A zero trigger freezes progress and takes the game's native release path.
+void PerfectRingInput(PPCRegister& object, PPCRegister& trigger)
+{
+    const auto mode = debug_menu::GetPerfectRing();
+    if (mode == settings::PerfectRing::Off) return;
+    auto* base = g_memory.base;
+    const uint32_t ring = object.u32;
+    if (!base || !debug_menu::RingSpanValid(ring, 0x48)) return;
+    const auto input = PPC_LOAD_U8(ring + 4);
+    if (!debug_menu::AssistRing(mode, input, trigger.f64)) return;
+    const uint32_t table = PPC_LOAD_U32(ring + 0x44);
+    if (!debug_menu::RingSpanValid(table, (debug_menu::RingMaxProgress + 1) * sizeof(uint32_t))) return;
+    const float progress = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(ring + 0x18)));
+    const float remaining = std::bit_cast<float>(uint32_t(PPC_LOAD_U32(ring + 0xc)));
+    const int target = debug_menu::PerfectRelease(progress, PPC_LOAD_U8(ring) != 0, remaining <= 0,
+        [&](unsigned i) { return PPC_LOAD_U32(table + i * 4); });
+    if (target == debug_menu::RingUnchanged) return;
+    if (target >= 0 && (input == 1 || remaining <= 0)) {
+        // Keep fractional progress unless this tick skipped the scoring window.
+        if (int(progress) != target)
+            PPC_STORE_U32(ring + 0x18, std::bit_cast<uint32_t>(float(target)));
+        trigger.f64 = 0;
+    } else {
+        trigger.f64 = 1;
+    }
+}
+
+// Observe the guest's ring update on its owning thread.
 PPC_FUNC(sub_82B15960)
 {
     const uint32_t ring = ctx.r3.u32;

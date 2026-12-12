@@ -325,6 +325,8 @@ Config Read()
             value.battleExpDouble = number == 1;
         else if (key == "battle_intro_skip" && number <= 2)
             value.battleIntroSkip = BattleIntroSkip(number);
+        else if (key == "perfect_ring" && number <= 2)
+            value.perfectRing = PerfectRing(number);
         else if (key == "fast_forward" && number <= 1)
             value.fastForward = number == 1;
         else if (key == "fast_forward_mode")
@@ -435,6 +437,7 @@ void PreviewConfig(const Config &value)
     merged.encounterRate = Current().encounterRate;
     merged.battleExpDouble = Current().battleExpDouble;
     merged.battleIntroSkip = Current().battleIntroSkip;
+    merged.perfectRing = Current().perfectRing;
     CopyFastForward(merged, Current());
     merged.menuAnimationRate = Current().menuAnimationRate;
     merged.audioOutput = Current().audioOutput;
@@ -525,6 +528,7 @@ static bool WriteConfig(const Config &value)
            << "\nencounter_rate=" << uint32_t(value.encounterRate)
            << "\nbattle_exp_double=" << (value.battleExpDouble ? 1 : 0)
            << "\nbattle_intro_skip=" << uint32_t(value.battleIntroSkip)
+           << "\nperfect_ring=" << uint32_t(value.perfectRing)
            << "\nfast_forward=" << (value.fastForward ? 1 : 0)
            << "\nfast_forward_mode=" << value.fastForwardMode
            << "\nfast_forward_button=" << value.fastForwardButton
@@ -558,6 +562,7 @@ bool SaveConfig(const Config &requested)
     value.encounterRate = Current().encounterRate;
     value.battleExpDouble = Current().battleExpDouble;
     value.battleIntroSkip = Current().battleIntroSkip;
+    value.perfectRing = Current().perfectRing;
     CopyFastForward(value, Current());
     value.menuAnimationRate = Current().menuAnimationRate;
     value.audioOutput = Current().audioOutput;
@@ -637,6 +642,15 @@ bool SaveBattleExpDouble(bool enabled)
     persisted.battleExpDouble = enabled;
     if (!WriteConfig(persisted)) return false;
     Current().battleExpDouble = enabled;
+    return true;
+}
+bool SavePerfectRing(PerfectRing mode)
+{
+    std::lock_guard lock(mutex);
+    auto persisted = Read();
+    persisted.perfectRing = mode;
+    if (!WriteConfig(persisted)) return false;
+    Current().perfectRing = mode;
     return true;
 }
 bool SaveBattleIntroSkip(BattleIntroSkip mode)

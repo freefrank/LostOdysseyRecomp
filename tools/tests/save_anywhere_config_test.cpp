@@ -77,6 +77,13 @@ int wmain(int argc, wchar_t** argv)
     Check(settings::GetConfig().shadowResolution == 1 && settings::GetConfig().ambientOcclusion == 0,
         "missing shadow and AO keys retain original rendering");
     CheckFreshProcess(executable, "0");
+    Check(settings::GetConfig().perfectRing == settings::PerfectRing::Off, "Perfect Ring defaults off");
+    for (auto mode : {settings::PerfectRing::Assisted, settings::PerfectRing::Automatic, settings::PerfectRing::Off}) {
+        Check(settings::SavePerfectRing(mode) && settings::Read().perfectRing == mode, "Perfect Ring round trip");
+        Check(settings::SaveBattleExpDouble(false) && settings::Read().perfectRing == mode, "EXP preserves Perfect Ring");
+    }
+    Write("perfect_ring=3\n");
+    Check(settings::Read().perfectRing == settings::PerfectRing::Off, "invalid Perfect Ring mode defaults off");
 
     Write("width=1600\n");
     Check(!settings::Read().saveAnywhere, "missing key defaults off");
