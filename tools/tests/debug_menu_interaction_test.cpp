@@ -43,6 +43,7 @@ struct MockServices
     settings::EncounterRate encounterRate = settings::EncounterRate::Normal;
     int encounterRateSaveCalls = 0;
     bool battleExpDouble = false;
+    bool treasureMarkers = false;
     settings::BattleIntroSkip battleIntroSkip = settings::BattleIntroSkip::Off;
     int battleIntroSkipSaveCalls = 0;
     bool everyStep = false;
@@ -127,6 +128,10 @@ void SetEncounterRate(settings::EncounterRate rate)
     ++g_mock.encounterRateSaveCalls;
 }
 bool BattleExpDoubleEnabled() { return g_mock.battleExpDouble; }
+namespace treasure_markers {
+bool Enabled() { return g_mock.treasureMarkers; }
+void SetEnabled(bool enabled) { g_mock.treasureMarkers = enabled; }
+}
 void SetBattleExpDoubleEnabled(bool enabled) { g_mock.battleExpDouble = enabled; }
 settings::BattleIntroSkip GetBattleIntroSkip() { return g_mock.battleIntroSkip; }
 void SetBattleIntroSkip(settings::BattleIntroSkip mode)
@@ -475,6 +480,9 @@ int main()
         Require(rasterizer.MeasureWString(debug_menu::cheat_overlay::BattleIntroSkipLabel[zh]) <=
                 debug_menu::cheat_overlay::BattleLabelColumnWidth - 10,
             "Skip battle animation label exceeds the Battle label column");
+        Require(rasterizer.MeasureWString(debug_menu::cheat_overlay::TreasureMarkersLabel[zh]) <=
+                debug_menu::cheat_overlay::BattleLabelColumnWidth - 10,
+            "Treasure markers label exceeds the Battle label column");
         for (const auto& value : debug_menu::cheat_overlay::BattleIntroSkipValues)
             Require(rasterizer.MeasureWString(value[zh]) <= 700 - debug_menu::cheat_overlay::CategoryColumnWidth - 16 -
                     debug_menu::cheat_overlay::BattleLabelColumnWidth - 12,
@@ -631,8 +639,9 @@ int main()
 
     // Both debug-menu languages must show the complete two-line help at the
     // production 700px content width, without an ellipsis or discarded text.
-    for(bool zh : {false,true}) for(unsigned row : {3u,5u,6u,7u,8u,100u,101u,102u}) {
-        std::wstring remaining=row>=100u ? debug_menu::cheat_overlay::BattleIntroSkipHelp[row-100u][zh]
+    for(bool zh : {false,true}) for(unsigned row : {3u,5u,6u,7u,8u,100u,101u,102u,200u}) {
+        std::wstring remaining=row>=200u ? debug_menu::cheat_overlay::TreasureMarkersHelp[zh]
+            : row>=100u ? debug_menu::cheat_overlay::BattleIntroSkipHelp[row-100u][zh]
             : debug_menu::cheat_overlay::QuickToolHelp(row,zh);
         Require(!remaining.empty(), "Quick-tool help is missing a language");
         for(int line=0;!remaining.empty() && line<2;++line) {

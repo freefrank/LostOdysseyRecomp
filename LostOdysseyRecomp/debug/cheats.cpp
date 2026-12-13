@@ -59,6 +59,11 @@ void ApplyEditor(uint8_t* base, bool enabled) {
     session.EditorApplied(enabled);
 }
 }
+uint32_t CurrentPlayData(PPCContext& ctx, uint8_t* base) {
+    if (!base || !ImageContains(EngineSlot, 4)) return 0;
+    return PlayData(ctx, base, PPC_LOAD_U32(EngineSlot));
+}
+bool GuestRangeValid(uint32_t p, uint32_t length) { return AllocationContains(p, length); }
 void Tick(PPCContext& ctx, uint8_t* base) {
     const uint64_t now = host_ui::GetActiveGameTimeMs();
     const auto previous = session.Get();
