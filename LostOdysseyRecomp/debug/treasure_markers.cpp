@@ -20,6 +20,10 @@
 // r4/r5/r6 -> float2 positions, r7 -> three FLinearColor vertex colours.
 extern "C" PPC_FUNC(__imp__sub_8230B670);
 extern "C" PPC_FUNC(__imp__sub_8230A7D0);
+// World map Navigation panel draw (vtable +8 of the HUD widget, reached from
+// wmHUD::DrawHUD -> sub_8233F6E8): r3 = widget (child items from +24, next at +12),
+// r4 = canvas object (native canvas at +116).
+extern "C" PPC_FUNC(__imp__sub_82373CF8);
 
 namespace debug_menu::treasure_markers {
 namespace {
@@ -75,7 +79,25 @@ constexpr uint32_t OpenedBits = 0x303F8;
 // have save ID -1 too (nbe_0), so Dowsing wins over NoSaveId.
 // Locked = on a locked touch point or in a locked/hidden chest (not obtainable yet).
 // NoSaveId and Locked items are not drawn.
-enum class Kind : uint8_t { Loot, Currency, NoSaveId, Dowsing, Locked };
+// Sea = a world map treasure (only drawn on the world map Navigation panel).
+enum class Kind : uint8_t { Loot, Currency, NoSaveId, Dowsing, Locked, Sea };
+// World map treasures are not item actors. The world map's point table (loaded
+// with the map, all spots, near or far) lives in the block at *0x832C34F0, table
+// pointer at +0x1C: u32 count, then count 0x70-byte records from +0x10. Record:
+// +0x10 x, +0x14 y, +0x4C ID, +0x50 effect name (UTF-16), +0x54 group, +0x58 index.
+// Sea-floor treasures use the effect xw_ptc_treasure_bubble_n01 (the sparkle the
+// game spawns near the ship); other records (xw_ptc_splash_fish_n01) are not loot.
+// A taken treasure sets opened bit ID + 13200 (IDs 0x837 / 0x83A set bits 15303 /
+// 15306 when taken; = 15000 + (group - 1000) * 100 + index).
+constexpr uint32_t WorldMapBlockSlot = 0x832C34F0, WorldMapPointTable = 0x1C;
+constexpr uint32_t PointRecords = 0x10, PointStride = 0x70, PointX = 0x10, PointY = 0x14;
+constexpr uint32_t PointId = 0x4C, PointEffect = 0x50, PointOpenedBase = 13200;
+constexpr std::u16string_view TreasureEffect = u"xw_ptc_treasure_bubble_n01";
+// The spots are underwater, so they are only shown while sailing the diving ship, the
+// Nautilus (wmShip m_ID +0x2B4 == 1). Both ships are on the map; the sailed one is the
+// controller's ViewTarget (+0x334). The map is sailable earlier on the Slantnose (m_ID 0),
+// which cannot dive.
+constexpr uint32_t ControllerViewTarget = 0x334, ShipId = 0x2B4, DivingShipId = 1;
 // Fallback: dowsing spots sit ~30 units from their item (u3n_0 save ID 606).
 constexpr float DowsingRadius = 64.0f;
 struct Point { float x, y, z; Kind kind; uint32_t actor; };
@@ -124,18 +146,18 @@ void Publish(std::vector<Point> next, float height = NAN)
     playerHeight = height;
 }
 
-// GEngine.GamePlayers[0] -> controller -> possessed pawn (as teleport.cpp).
-float PlayerHeight(uint8_t* base)
+// GEngine.GamePlayers[0] -> controller -> possessed pawn (as teleport.cpp); 0 if none.
+uint32_t PlayerPawn(uint8_t* base)
 {
     const uint32_t engine = PPC_LOAD_U32(EngineSlot);
-    if (!Address(engine)) return NAN;
+    if (!Address(engine)) return 0;
     const uint32_t players = PPC_LOAD_U32(engine + 0x2B8), count = PPC_LOAD_U32(engine + 0x2BC);
-    if (!Address(players) || count == 0 || count > 4) return NAN;
+    if (!Address(players) || count == 0 || count > 4) return 0;
     const uint32_t player = PPC_LOAD_U32(players);
     const uint32_t controller = Address(player) ? PPC_LOAD_U32(player + 0x40) : 0;
     const uint32_t pawn = Address(controller) ? PPC_LOAD_U32(controller + 0x204) : 0;
-    if (!Address(pawn) || PPC_LOAD_U32(pawn + 0x210) != controller) return NAN;
-    return F32(base, pawn + 0x100);
+    if (!Address(pawn) || PPC_LOAD_U32(pawn + 0x210) != controller) return 0;
+    return pawn;
 }
 
 bool OpenedInSave(uint8_t* base, uint32_t playData, uint32_t id)
@@ -144,6 +166,43 @@ bool OpenedInSave(uint8_t* base, uint32_t playData, uint32_t id)
     const uint32_t word = playData + OpenedBits + (id / 32) * 4;
     if (!debug_menu::cheats::GuestRangeValid(word, 4)) return false;
     return (PPC_LOAD_U32(word) >> (id % 32)) & 1;
+}
+
+bool Utf16Is(uint8_t* base, uint32_t text, std::u16string_view expected)
+{
+    if (!debug_menu::cheats::GuestRangeValid(text, uint32_t(expected.size() + 1) * 2)) return false;
+    for (size_t i = 0; i <= expected.size(); ++i)
+    {
+        const char16_t c = char16_t(PPC_LOAD_U16(text + uint32_t(i) * 2));
+        if (i == expected.size()) return c == 0;
+        if (c != expected[i]) return false;
+    }
+    return false;
+}
+
+// Uncollected world map treasures from the map's point table (see WorldMapBlockSlot).
+// Only call on the world map: the block slot is not meant for field maps.
+void ScanWorldMap(uint8_t* base, uint32_t pawn, uint32_t playData, std::vector<Point>& out)
+{
+    const uint32_t ship = PPC_LOAD_U32(PPC_LOAD_U32(pawn + 0x210) + ControllerViewTarget);
+    if (!Address(ship) || !NameIs(base, PPC_LOAD_U32(ship + 0x34), u"wmShip")
+        || PPC_LOAD_U32(ship + ShipId) != DivingShipId) return;
+    const uint32_t block = PPC_LOAD_U32(WorldMapBlockSlot);
+    if (!Address(block) || !debug_menu::cheats::GuestRangeValid(block + WorldMapPointTable, 4)) return;
+    const uint32_t table = PPC_LOAD_U32(block + WorldMapPointTable);
+    if (!Address(table) || !debug_menu::cheats::GuestRangeValid(table, 4)) return;
+    const uint32_t count = PPC_LOAD_U32(table);
+    if (count == 0 || count > 1024
+        || !debug_menu::cheats::GuestRangeValid(table + PointRecords, count * PointStride)) return;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        const uint32_t record = table + PointRecords + i * PointStride;
+        if (!Utf16Is(base, PPC_LOAD_U32(record + PointEffect), TreasureEffect)) continue;
+        const uint32_t id = PPC_LOAD_U32(record + PointId);
+        if (id > 0xFFFF || OpenedInSave(base, playData, id + PointOpenedBase)) continue;
+        const Point p{F32(base, record + PointX), F32(base, record + PointY), 0.0f, Kind::Sea, record};
+        if (std::isfinite(p.x) && std::isfinite(p.y) && out.size() < 2048) out.push_back(p);
+    }
 }
 
 std::vector<Point> Scan(uint8_t* base, uint32_t playData)
@@ -213,6 +272,7 @@ std::vector<Point> Scan(uint8_t* base, uint32_t playData)
     }
     for (auto& p : result)
     {
+        if (p.kind == Kind::Sea) continue;
         if (std::find(dowsingItems.begin(), dowsingItems.end(), p.actor) != dowsingItems.end())
         {
             p.kind = Kind::Dowsing;
@@ -349,6 +409,7 @@ void Draw(const PPCContext& ctx, uint8_t* base)
     constexpr Color dowsingSpot{0.7f, 0.3f, 1.0f, 1.0f}; // purple
     for (const auto& p : copy)
     {
+        if (p.kind == Kind::Sea) continue; // world map only (DrawWorldMap)
         // Same transform as the native map pieces and icons: v * M (row vector).
         const Vec2 c{p.x * m[0] + p.y * m[4] + p.z * m[8] + m[12],
                      p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13]};
@@ -362,6 +423,58 @@ void Draw(const PPCContext& ctx, uint8_t* base)
         const Color fill = p.kind == Kind::Currency ? currency
             : p.kind == Kind::Dowsing ? dowsingSpot : loot;
         Marker(ctx, base, canvas, c, shape, same ? 3.5f : 3.0f, fill);
+    }
+}
+
+// World map Navigation panel. Its map image is a child item (vtable 0x8200244C)
+// with the panel rect at +0x44 (x, y, w, h, canvas units) and the shown texture
+// window at +0x54 (u0, v0, du, dv). The texture covers the whole world:
+// u = 1.5 + y / 210000, v = 1.5 - x / 210000 (fitted live, exact while sailing).
+// Other items of that class (frame, gauges) use u0 = 0. Select (Back) toggles a
+// full-screen map: the widget then holds several map images (small panel, zoom
+// animation steps, full screen), all "shown"; the game fades the unused ones out
+// via the item's fade factor (+0x34; drawn alpha = colour alpha +0x20 * fade, see
+// sub_8233FA40), so follow the most visible one.
+constexpr uint32_t PanelImageVtable = 0x8200244C;
+constexpr uint32_t ItemAlpha = 0x20, ItemFade = 0x34;
+constexpr float WorldPerUv = 210000.0f;
+
+void DrawWorldMap(const PPCContext& ctx, uint8_t* base, uint32_t widget, uint32_t canvas)
+{
+    struct { float x, y, w, h, u0, v0, du, dv; } panel{};
+    float bestAlpha = 0.05f;
+    bool found = false;
+    uint32_t item = PPC_LOAD_U32(widget + 24);
+    for (int i = 0; i < 256 && Address(item); ++i, item = PPC_LOAD_U32(item + 12))
+    {
+        if (PPC_LOAD_U32(item) != PanelImageVtable || PPC_LOAD_U8(item + 8) != 0) continue;
+        float v[8];
+        for (uint32_t k = 0; k < 8; ++k) v[k] = F32(base, item + 0x44 + k * 4);
+        if (!(v[2] > 50 && v[3] > 50 && v[4] > 0.5f && v[5] > 0.5f && v[6] > 0.001f && v[7] > 0.001f)) continue;
+        const float alpha = F32(base, item + ItemAlpha) * F32(base, item + ItemFade);
+        if (!(alpha > bestAlpha)) continue;
+        bestAlpha = alpha;
+        panel = {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]};
+        found = true;
+    }
+    if (!found) return;
+    std::vector<Point> copy;
+    {
+        std::lock_guard lock(mutex);
+        copy = points;
+    }
+    constexpr Color outline{0.02f, 0.02f, 0.02f, 0.9f};
+    constexpr Color loot{1.0f, 0.5f, 0.05f, 1.0f}; // orange, as on the field
+    constexpr float R = 5.0f;
+    for (const auto& p : copy)
+    {
+        if (p.kind != Kind::Sea) continue;
+        const float u = 1.5f + p.y / WorldPerUv, v = 1.5f - p.x / WorldPerUv;
+        const Vec2 c{panel.x + (u - panel.u0) / panel.du * panel.w, panel.y + (v - panel.v0) / panel.dv * panel.h};
+        // No scissor here: skip markers that would poke out of the panel.
+        if (!(c.x >= panel.x + R && c.x <= panel.x + panel.w - R && c.y >= panel.y + R && c.y <= panel.y + panel.h - R)) continue;
+        Marker(ctx, base, canvas, c, Shape::Diamond, R, outline);
+        Marker(ctx, base, canvas, c, Shape::Diamond, 3.5f, loot);
     }
 }
 } // namespace
@@ -389,9 +502,12 @@ void Tick(PPCContext& ctx, uint8_t* base)
     // No scene-state gate: after the seamless disc 1 -> 2 swap the scene slot
     // stays 2 in the field (teleport/cheats use 0 or 10). Markers are only drawn
     // from the native minimap pass anyway; just require a possessed player pawn.
-    const float height = PlayerHeight(base);
+    const uint32_t pawn = PlayerPawn(base);
+    const float height = pawn ? F32(base, pawn + 0x100) : NAN;
     if (!std::isfinite(height)) { Publish({}); return; }
-    auto found = Scan(base, debug_menu::cheats::CurrentPlayData(ctx, base));
+    const uint32_t playData = debug_menu::cheats::CurrentPlayData(ctx, base);
+    auto found = Scan(base, playData);
+    if (NameIs(base, PPC_LOAD_U32(pawn + 0x34), u"wmPawn")) ScanWorldMap(base, pawn, playData, found);
     static size_t logged = SIZE_MAX;
     if (found.size() != logged)
     {
@@ -407,4 +523,15 @@ PPC_FUNC(sub_8230B670)
     if (debug_menu::treasure_markers::Enabled())
         debug_menu::treasure_markers::Draw(ctx, base);
     __imp__sub_8230B670(ctx, base);
+}
+
+PPC_FUNC(sub_82373CF8)
+{
+    const uint32_t widget = ctx.r3.u32, canvasObject = ctx.r4.u32;
+    __imp__sub_82373CF8(ctx, base);
+    if (!debug_menu::treasure_markers::Enabled() || !debug_menu::treasure_markers::Address(widget)
+        || !debug_menu::treasure_markers::Address(canvasObject)) return;
+    const uint32_t canvas = PPC_LOAD_U32(canvasObject + 116);
+    if (debug_menu::treasure_markers::Address(canvas))
+        debug_menu::treasure_markers::DrawWorldMap(ctx, base, widget, canvas);
 }
