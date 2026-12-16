@@ -93,11 +93,13 @@ constexpr uint32_t WorldMapBlockSlot = 0x832C34F0, WorldMapPointTable = 0x1C;
 constexpr uint32_t PointRecords = 0x10, PointStride = 0x70, PointX = 0x10, PointY = 0x14;
 constexpr uint32_t PointId = 0x4C, PointEffect = 0x50, PointOpenedBase = 13200;
 constexpr std::u16string_view TreasureEffect = u"xw_ptc_treasure_bubble_n01";
-// The spots are underwater, so they are only shown while sailing the diving ship, the
-// Nautilus (wmShip m_ID +0x2B4 == 1). Both ships are on the map; the sailed one is the
-// controller's ViewTarget (+0x334). The map is sailable earlier on the Slantnose (m_ID 0),
-// which cannot dive.
-constexpr uint32_t ControllerViewTarget = 0x334, ShipId = 0x2B4, DivingShipId = 1;
+// The spots are underwater. Ships are wmShip actors (m_ID +0x2B4); the sailed one is the
+// controller's ViewTarget (+0x334). The map is sailable early on the Slantnose (m_ID 0),
+// which cannot dive: no markers then. They are shown on the diving Nautilus (m_ID 1) and
+// on the later White Boa (m_ID 2), which carries the Slantnose: while the White Boa is on
+// the map (its actor only exists once it is owned) the Slantnose shows them too.
+constexpr uint32_t ControllerViewTarget = 0x334, ShipId = 0x2B4;
+constexpr uint32_t SlantnoseId = 0, WhiteBoaId = 2;
 // Fallback: dowsing spots sit ~30 units from their item (u3n_0 save ID 606).
 constexpr float DowsingRadius = 64.0f;
 struct Point { float x, y, z; Kind kind; uint32_t actor; };
@@ -182,11 +184,33 @@ bool Utf16Is(uint8_t* base, uint32_t text, std::u16string_view expected)
 
 // Uncollected world map treasures from the map's point table (see WorldMapBlockSlot).
 // Only call on the world map: the block slot is not meant for field maps.
+bool WhiteBoaOnMap(uint8_t* base)
+{
+    const uint32_t world = PPC_LOAD_U32(WorldSlot);
+    if (!Address(world)) return false;
+    const uint32_t levels = PPC_LOAD_U32(world + 0x44), levelCount = PPC_LOAD_U32(world + 0x48);
+    if (!Address(levels) || levelCount > 128) return false;
+    for (uint32_t l = 0; l < levelCount; ++l)
+    {
+        const uint32_t level = PPC_LOAD_U32(levels + l * 4);
+        if (!Address(level) || !NameIs(base, PPC_LOAD_U32(level + 0x34), u"Level")) continue;
+        const uint32_t actors = PPC_LOAD_U32(level + 0x3C), count = PPC_LOAD_U32(level + 0x40);
+        if (!Address(actors) || count > 16384) continue;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const uint32_t actor = PPC_LOAD_U32(actors + i * 4);
+            if (Address(actor) && PPC_LOAD_U32(actor + ShipId) == WhiteBoaId
+                && NameIs(base, PPC_LOAD_U32(actor + 0x34), u"wmShip")) return true;
+        }
+    }
+    return false;
+}
+
 void ScanWorldMap(uint8_t* base, uint32_t pawn, uint32_t playData, std::vector<Point>& out)
 {
     const uint32_t ship = PPC_LOAD_U32(PPC_LOAD_U32(pawn + 0x210) + ControllerViewTarget);
-    if (!Address(ship) || !NameIs(base, PPC_LOAD_U32(ship + 0x34), u"wmShip")
-        || PPC_LOAD_U32(ship + ShipId) != DivingShipId) return;
+    if (!Address(ship) || !NameIs(base, PPC_LOAD_U32(ship + 0x34), u"wmShip")) return;
+    if (PPC_LOAD_U32(ship + ShipId) == SlantnoseId && !WhiteBoaOnMap(base)) return;
     const uint32_t block = PPC_LOAD_U32(WorldMapBlockSlot);
     if (!Address(block) || !debug_menu::cheats::GuestRangeValid(block + WorldMapPointTable, 4)) return;
     const uint32_t table = PPC_LOAD_U32(block + WorldMapPointTable);
