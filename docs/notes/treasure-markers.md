@@ -61,7 +61,7 @@ Windows, USA/Europe edition, discs 1 to 4: markers line up and scroll with
 the minimap, including rotated maps; they disappear when a treasure is taken;
 unavailable treasures stay hidden; Locator treasures appear once their hint is
 known. `LoDebugMenuInteractionTest`, `LoDebugOverlayTest` and
-`LoSaveAnywhereConfigTest` pass. World map: tested on the diving ship,
-on the Navigation panel and the full-screen map, including taken treasures and
-reloading a save. The White Boa and hiding them on the first ship are not tested. Other
+`LoSaveAnywhereConfigTest` pass. World map: tested on the diving ship
+and the White Boa, on the Navigation panel and the full-screen map, including taken
+treasures and reloading a save. Hiding them on the first ship is not tested. Other
 platforms are not tested.

@@ -53,5 +53,5 @@ u = 1.5 + y / 210000，v = 1.5 − x / 210000）。
 Windows，美版/欧版，第 1 至第 4 张光盘：标记与小地图对齐并随之滚动，包括旋转的地图；
 宝物被拿走后标记消失；尚未开放的宝物不显示；得到提示后 Locator 宝物会显示。
 `LoDebugMenuInteractionTest`、`LoDebugOverlayTest` 和 `LoSaveAnywhereConfigTest` 通过。
-世界地图：驾驶可潜水的船测试，包括 Navigation 面板、全屏地图、拿走宝物和
-重新读档。White Boa 以及驾驶第一艘船时隐藏宝物未经测试。其他平台未测试。
+世界地图：驾驶可潜水的船和 White Boa 测试，包括 Navigation 面板、全屏地图、拿走宝物和
+重新读档。驾驶第一艘船时隐藏宝物未经测试。其他平台未测试。
