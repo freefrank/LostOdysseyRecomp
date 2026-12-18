@@ -244,6 +244,9 @@ int wmain(int argc, wchar_t** argv)
     Check(settings::SaveBattleExpDouble(true) && settings::GetConfig().battleExpDouble &&
           Contents().find("battle_exp_double=1\n") != std::string::npos,
         "battle EXP preference persists");
+    Check(settings::SaveSkillDetails(true) && settings::GetConfig().skillDetails &&
+          settings::Read().skillDetails && Contents().find("skill_details=1\n") != std::string::npos,
+        "skill details preference persists");
     for (const auto button : {0u, 1u})
     {
         Check(settings::SaveFastForward(true, 1, 8, false, button) &&
