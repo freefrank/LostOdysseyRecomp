@@ -13,6 +13,7 @@
 #include "map_info.h"
 #include <host_ui/host_ui.h>
 #include "cheats.h"
+#include "skill_details.h"
 #include "battle_tour.h"
 #include "soft_reset.h"
 #include <patches/mod_hot_reload.h>
@@ -531,7 +532,7 @@ PPC_FUNC(sub_82290B60)
     __imp__sub_82290B60(ctx, base);
     if (engine)
     {
-        debug_menu::UpdateMapInfo(base); debug_menu::PartySwitchTick(base); Tick(ctx, base); MapJumpTick(ctx, base); debug_menu::PollSceneLoads(base); debug_menu::battle_tour::Poll(base);
+        debug_menu::UpdateMapInfo(base); debug_menu::PartySwitchTick(base); debug_menu::skill_details::Tick(base); Tick(ctx, base); MapJumpTick(ctx, base); debug_menu::PollSceneLoads(base); debug_menu::battle_tour::Poll(base);
         battle_intro_skip::EngineTick(base);
         gpu::cinematic_bars::UpdatePause(base);
         discord_rpc::Tick(base);
