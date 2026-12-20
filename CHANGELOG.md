@@ -16,6 +16,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Ambient occlusion no longer shows through spell effects and fog, which turned characters white or left their outline in the glow (#740).
 - Fixed the controls staying locked in High Town after the guard at the gate stops you, with the character walking against the closed gate (#785). Saves already stuck there work again.
 - Settings → DLSS model now also offers K, an older and much lighter model for RTX 20 and 30 cards (#807).
+- HDR: dark parts of a scene are no longer darker than in SDR (#744).
 
 ### 简体中文
 
@@ -27,6 +28,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - 环境光遮蔽不再透过法术特效和雾气显现，角色不会再发白或在光效中露出轮廓（#740）。
 - 修复在富人区被门卫拦下后操作一直锁住、角色对着关闭的大门原地走的问题（#785）。已经卡在那里的存档也能继续玩。
 - 设置 → DLSS 模型新增 K：较旧但轻得多，适合 RTX 20/30 系显卡（#807）。
+- HDR：场景暗部不再比 SDR 更暗（#744）。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
