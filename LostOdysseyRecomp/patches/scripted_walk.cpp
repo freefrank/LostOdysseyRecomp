@@ -62,8 +62,11 @@ void WriteVector(uint8_t* base, uint32_t address, Vector v)
 // WorldInfo.TimeSeconds: stands still while the game is paused.
 float WorldTime(uint8_t* base)
 {
-    const uint32_t level = PPC_LOAD_U32(PPC_LOAD_U32(0x83318744) + 0x50);
-    return std::bit_cast<float>(PPC_LOAD_U32(PPC_LOAD_U32(PPC_LOAD_U32(level + 0x3C)) + 0x310));
+    const uint32_t world = PPC_LOAD_U32(0x83318744);
+    const uint32_t level = Object(world) ? PPC_LOAD_U32(world + 0x50) : 0;
+    const uint32_t actors = Object(level) ? PPC_LOAD_U32(level + 0x3C) : 0;
+    const uint32_t info = Object(actors) ? PPC_LOAD_U32(actors) : 0;
+    return Object(info) ? std::bit_cast<float>(PPC_LOAD_U32(info + 0x310)) : 0.0f;
 }
 
 uint32_t PlayerPawn(uint8_t* base)
