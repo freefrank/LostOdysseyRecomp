@@ -385,6 +385,8 @@ int main(int argc, char* argv[])
     // Direct launches keep all portable data beside the executable. Explicit
     // --game launches retain their caller's working directory for isolated tests.
     if(!explicitGame && os::user_paths::UsePortableLayout()) {
+        if (!os::user_paths::g_launcherDataRoot.empty())
+            os::launcher_data::CopyEarlierFiles(executableDirectory, os::user_paths::g_launcherDataRoot);
         std::filesystem::current_path(os::user_paths::PortableRoot(executableDirectory));
     } else if(!explicitGame) {
         // Installed layouts (a macOS .app, Linux packages) start in the config

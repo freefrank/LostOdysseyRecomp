@@ -149,7 +149,9 @@ RecompLauncher runs the unpacked AppImage from the game's folder and passes `REC
 `{data}/save`, `{data}/mods`, `{data}/profile`, shaders, caches and `game-path.txt`. The profile
 names those paths (Linux mod loading remains experimental), and launcher sessions set `LO_LOG_DIR` to `{data}/logs` so the Logs action and
 crash-log collection have the same location. Earlier builds wrote these files beside the program,
-in `{install}/usr/bin`; they are not moved. Without `RECOMPLAUNCHER_DATA` (the AppImage started
+in `{install}/usr/bin`. On start, the game copies `save`, `profile` and `settings.ini` from there
+when the data folder has none of its own, and leaves the originals in place. Mods are not copied:
+move them from `{install}/usr/bin/mods` to `{data}/mods`. Without `RECOMPLAUNCHER_DATA` (the AppImage started
 directly, the Flatpak, the XDG layout) nothing changes. User-provided `LO_SAVE_DIR` or `LO_LOG_FILE`
 overrides require corresponding launcher path adjustments.
 

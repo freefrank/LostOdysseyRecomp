@@ -46,14 +46,28 @@ static void CheckLauncherData(const fs::path& root)
     Check(os::user_paths::PortableRoot(program) == recompdata, "fresh start did not use the data folder");
     Check(fs::is_empty(recompdata), "fresh start wrote into the data folder");
 
-    // Files an earlier build left beside the executable are neither used nor copied.
+    // Files an earlier build left beside the executable are not used in place.
     WriteText(program / "settings.ini", "vsync=0\n");
     WriteText(program / "save/user00/slot.bin", "save");
     os::user_paths::Initialize(program);
     Check(os::user_paths::PortableRoot(program) == recompdata, "earlier files kept the program folder");
-    Check(fs::is_empty(recompdata), "earlier files were copied into the data folder");
+    Check(fs::is_empty(recompdata), "finding the data folder wrote into it");
     Check(ReadText(program / "settings.ini") == "vsync=0\n" && fs::exists(program / "save/user00/slot.bin"),
           "the earlier files were changed");
+
+    // A game start copies what the data folder lacks, over the rest of an interrupted copy.
+    WriteText(recompdata / "settings.ini", "vsync=1\n");
+    WriteText(recompdata / "save.partial/user00/stale.bin", "stale");
+    fs::create_directories(recompdata / "save");
+    os::launcher_data::CopyEarlierFiles(program, recompdata);
+    Check(ReadText(recompdata / "save/user00/slot.bin") == "save", "earlier saves were not copied");
+    Check(!fs::exists(recompdata / "save/user00/stale.bin") && !fs::exists(recompdata / "save.partial"),
+          "an interrupted copy was kept");
+    Check(ReadText(recompdata / "settings.ini") == "vsync=1\n", "current settings were replaced");
+    Check(fs::exists(program / "save/user00/slot.bin"), "the earlier saves were removed");
+    WriteText(recompdata / "save/user00/slot.bin", "newer");
+    os::launcher_data::CopyEarlierFiles(program, recompdata);
+    Check(ReadText(recompdata / "save/user00/slot.bin") == "newer", "newer saves were replaced");
 
     // The data folder wins over the AppImage's XDG layout too.
     setenv("APPIMAGE", (root / "Lost Odyssey.AppImage").c_str(), 1);
