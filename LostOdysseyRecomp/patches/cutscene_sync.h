@@ -7,8 +7,8 @@
 namespace cutscene_sync
 {
 // Stepped in real time, the picture gains on the voice. The subtitle keys of 103
-// scenes run 0.10 % ahead of the English voice (other languages 0.11-0.15 %),
-// the ratio of 30 to 29.97 fps: 0.28 s by the end of a 278 s scene. A console's
+// scenes run 0.10 % ahead of the English voice (Japanese, Italian and German:
+// 0.11-0.15 %), the ratio of 30 to 29.97 fps. A 278 s scene ends 0.28 s ahead. A console's
 // own clock differs again: its kernel reports 50 MHz for a 49.875 MHz time
 // base, so games there run 0.25 % slow. This follows the voice, not that clock.
 constexpr double PictureRate = 1 / 1.001;
