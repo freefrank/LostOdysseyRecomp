@@ -1531,6 +1531,7 @@ namespace gpu::renderer
             // The game fades the scene with a full-screen colour quad before tone
             // mapping; AO lands on the finished scene copy and would shade the fade
             // colour by the hidden geometry (#237). Fraction of the scene left.
+            uint64_t aoSceneFrame = ~0ull; // Frame whose linear scene already carries AO.
             uint32_t sceneFadeFrame = ~0u;
             float sceneFadeTransmittance = 1;
 #if defined(LO_GPU_PLUME)
@@ -5579,6 +5580,63 @@ void main()
                 return framebuffer;
             }
 
+            // The frame's scene depth resolve, if AO can use it for a width x height view.
+            ResolvedSurface* AoSceneDepth(uint32_t width, uint32_t height)
+            {
+                const auto& observed = temporalScene.Depth();
+                auto found = resolved.find(observed.address);
+                if (!observed.ordinal || !observed.fullExtent || found == resolved.end()) return nullptr;
+                // SceneObservation stores a resolve format, including kDepthResolveTag;
+                // FindResolved expects a guest fetch format and cannot use this identity.
+                for (auto& candidate : found->second)
+                    if (candidate.destFormat == observed.format)
+                        return candidate.tex && candidate.frame == frame && candidate.writeOrdinal == observed.ordinal &&
+                            candidate.tex->format == RenderFormat::R32_FLOAT &&
+                            candidate.tex->width == width && candidate.tex->height == height ? &candidate : nullptr;
+                return nullptr;
+            }
+
+            // Puts AO on the lit opaque scene while it is still linear. Called just
+            // before the first thing drawn over that scene, so fog and effects keep
+            // their own colour; composing later printed the geometry onto them (#740).
+            // Scenes that never get here take AO at the scene copy.
+            void ApplySceneAo(HostTexture& color, const char* where)
+            {
+                static const bool debugView = std::getenv("LO_AO_DEBUG") != nullptr; // Shown by the scene copy.
+                if (!aoActive || debugView || aoSceneFrame == frame || temporalScene.Frame() != frame || !temporalScene.Draws() ||
+                    temporalScene.Reason() != temporal::SceneObservation::Rejection::None ||
+                    color.format != RenderFormat::R16G16B16A16_FLOAT) return;
+                const auto& anchor = temporalScene.Anchor();
+                const uint32_t width = uint32_t(anchor.viewport.width), height = uint32_t(anchor.viewport.height);
+                auto* depth = color.width >= width && color.height >= height ? AoSceneDepth(width, height) : nullptr;
+                if (!depth) return;
+                temporal::Matrix vp{};
+                for (uint32_t i = 0; i < 16; ++i) vp[i] = std::bit_cast<float>(anchor.vpBits[i]);
+                const auto camera = temporal::Camera::Create(vp, anchor.viewport);
+                if (!camera) return;
+                ao::Inputs inputs;
+                inputs.depth = depth->tex->texture.get();
+                inputs.camera = &*camera; inputs.width = width; inputs.height = height;
+                inputs.mode = static_cast<ao::Mode>(aoMode);
+                if (actualRasterJitterCaptured) { inputs.jitterX = actualRasterJitter.pixelX; inputs.jitterY = actualRasterJitter.pixelY; }
+                Transition(*depth->tex, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
+                Transition(color, RenderTextureLayout::COLOR_WRITE, RenderBarrierStage::GRAPHICS);
+                auto lease = ambientOcclusion->Modulate(commandList, inputs, BindTargets(&color, nullptr), color.format);
+                if (!lease) {
+                    static uint32_t failures = 0;
+                    if (failures++ < 8) LOG_WARNING("renderer: scene AO skipped: {}", ambientOcclusion->LastError());
+                    return;
+                }
+                aoSceneFrame = frame;
+                Gpu().aoUses.push_back(std::move(lease));
+                consecutiveResolveCopies.Invalidate();
+#if defined(LO_GPU_PLUME)
+                HandleFsrAlphaRgbWriter(color, "ambient_occlusion");
+#endif
+                static uint32_t logs = 0;
+                if (logs++ < 4) LOG_INFO("renderer: scene AO mode={} frame={} size={}x{} before={}", aoMode, frame, width, height, where);
+            }
+
             // ---- samplers ---------------------------------------------------------
             std::shared_ptr<RenderSampler> CreateGuestSampler(uint64_t key)
             {
@@ -9082,6 +9140,12 @@ void main()
             }
 
             // ---- pipeline state ---------------------------------------------------------
+            static bool SourceAlphaBlend(uint32_t blend)
+            {
+                const auto alpha = [](uint32_t factor) { return factor == 6 || factor == 7; }; // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+                return alpha(blend & 0x1F) || alpha((blend >> 8) & 0x1F);
+            }
+
             static RenderBlend BlendFactor(uint32_t f)
             {
                 switch (f)
@@ -10617,6 +10681,12 @@ void main()
                 }
                     sceneCopyTimer.AddTo(tSceneCopy);
                 }
+                // Lights add (ONE, ONE) and shadows multiply; the first full-view draw
+                // that blends by source alpha is the height fog or an effect.
+                if (aoActive && aoSceneFrame != frame && color && (key.colorMask & 7) && !(depthControl & 4) &&
+                    temporalScene.Frame() == frame && temporalScene.Depth().ordinal && SourceAlphaBlend(key.blend) &&
+                    rasterViewport.width == temporalScene.Anchor().viewport.width && rasterViewport.height == temporalScene.Anchor().viewport.height)
+                    ApplySceneAo(*color, "draw");
                 // Textures used by the pixel and vertex shaders.
                 render_batch::CpuTimer<> tBind0(cpuTimingEnabled);
                 const uint32_t sceneCopyBank = ps && ps->info.textureDimension[0] == 2 ? 1 :
@@ -10879,30 +10949,17 @@ void main()
                             render_batch::CpuTimer<> taaResolve(cpuTimingEnabled);
                             temporalScene.ObserveColor(*temporalSceneCopy);
                             const float aoVisible = sceneFadeFrame == frame ? sceneFadeTransmittance : 1;
-                            if (aoActive && ambientOcclusion && aoVisible > 0 && temporalScene.Ready() && tex->format == RenderFormat::R8G8B8A8_UNORM) {
+                            if (aoActive && aoSceneFrame != frame && ambientOcclusion && aoVisible > 0 && temporalScene.Ready() && tex->format == RenderFormat::R8G8B8A8_UNORM) {
                                 const auto& observedDepth = temporalScene.Depth();
-                                // SceneObservation stores a resolve format, including
-                                // kDepthResolveTag; FindResolved expects a guest fetch
-                                // format (22/23 for depth) and cannot use this identity.
-                                ResolvedSurface* sourceDepth = nullptr;
-                                if (auto found = resolved.find(observedDepth.address); found != resolved.end())
-                                    for (auto& candidate : found->second)
-                                        if (candidate.destFormat == observedDepth.format) { sourceDepth = &candidate; break; }
+                                auto* sourceDepth = AoSceneDepth(tex->width, tex->height);
                                 auto* sourceColor = FindResolved(temporalSceneCopy->address, temporalSceneCopy->format);
                                 static const bool traceAoInputs = std::getenv("LO_AO_TRACE") != nullptr;
                                 static uint32_t aoTraceInputs = 0;
                                 if (traceAoInputs && frame % 120 == 0 && aoTraceInputs++ < 32)
-                                    LOG_INFO("renderer: AO inputs frame={} depth_found={} depth_frame={} depth_ord={}/{} full={} depth_format={} depth_size={}x{} color_match={}",
-                                        frame, bool(sourceDepth && sourceDepth->tex), sourceDepth ? sourceDepth->frame : 0,
-                                        sourceDepth ? sourceDepth->writeOrdinal : 0, observedDepth.ordinal, observedDepth.fullExtent,
-                                        sourceDepth && sourceDepth->tex ? uint32_t(sourceDepth->tex->format) : 0,
-                                        sourceDepth && sourceDepth->tex ? sourceDepth->tex->width : 0, sourceDepth && sourceDepth->tex ? sourceDepth->tex->height : 0,
-                                        sourceColor && sourceColor->tex.get() == tex);
-                                if (sourceDepth && sourceDepth->tex && sourceDepth->frame == frame &&
-                                    sourceDepth->writeOrdinal == observedDepth.ordinal && observedDepth.fullExtent &&
-                                    sourceDepth->tex->format == RenderFormat::R32_FLOAT &&
-                                    sourceDepth->tex->width == tex->width && sourceDepth->tex->height == tex->height &&
-                                    sourceColor && sourceColor->tex.get() == tex && sourceColor->frame == frame &&
+                                    LOG_INFO("renderer: AO inputs frame={} depth_found={} depth_ord={} full={} depth_size={}x{} color_match={}",
+                                        frame, bool(sourceDepth), observedDepth.ordinal, observedDepth.fullExtent,
+                                        observedDepth.width, observedDepth.height, sourceColor && sourceColor->tex.get() == tex);
+                                if (sourceDepth && sourceColor && sourceColor->tex.get() == tex && sourceColor->frame == frame &&
                                     sourceColor->writeOrdinal == temporalSceneCopy->ordinal &&
                                     sourceColor->sdrWriteOrdinal != 0 && sourceColor->sdrWriteOrdinal == sourceColor->writeOrdinal &&
                                     color_qualification::CheckNetIdentityRBSwap(fetch[0], fetch[3], sourceColor->swapRedBlue)) {
@@ -14518,6 +14575,11 @@ void main()
                 }
                 HostTexture* color = AcquireColorTarget(colorInfo & 0xFFF, (colorInfo >> 16) & 0xF, pitch, rtHeight, true);
                 if (!color || !color->texture) return;
+                // The finished scene is copied as FP16 for effects and post-processing.
+                if (aoActive && aoSceneFrame != frame && destFormat == 32 && x0 == 0 && y0 == 0 &&
+                    temporalScene.Frame() == frame && temporalScene.Depth().ordinal &&
+                    color->ScaleX(copyWidth) == temporalScene.Depth().width && color->ScaleY(copyHeight) == temporalScene.Depth().height)
+                    ApplySceneAo(*color, "copy");
                 if (!resolveReadback)
                 {
                     if (!ResolveOnGpu(*color, destBase, destFormat, destPitch, destHeight, x0, y0, copyWidth, copyHeight))
