@@ -730,6 +730,29 @@ void RunGameDataSharingProbeTest()
     std::cout << "[PASS] sharing probe: hard links, unsupported sharing, interrupted replacement, cleanup, missing discs" << std::endl;
 }
 
+// Discs next to a folder with more files than the scan limit are still found (#747).
+void RunScanLimitTest()
+{
+    const auto root = std::filesystem::temp_directory_path() /
+        ("lo-scan-limit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); }
+    } cleanup{root};
+    std::filesystem::create_directories(root / "a-other");
+    for (int i = 0; i <= 10000; ++i)
+        std::ofstream(root / "a-other" / std::to_string(i));
+    bool failed = false;
+    try { install::ScanContent(root); }
+    catch (const install::Error& error) { failed = std::string(error.what()).starts_with("Too many source entries"); }
+    Require(failed, "a large folder without discs did not report the limit");
+    WriteDiscFiles(root / "z-discs" / "disc1", 1);
+    Require(install::ScanContent(root).discs.size() == 1, "disc next to a large folder was not found");
+    std::ofstream(root / "a-other" / "disc.iso") << "disc";
+    Require(install::Discover(root / "a-other").size() == 1, "disc image in a large folder was not found");
+    std::cout << "[PASS] discs near a large folder are found" << std::endl;
+}
+
 // Archives identical on several discs are stored once, by import or by compaction;
 // different archives, indexes and failed or interrupted links keep plain copies.
 void RunSharedArchiveTest()
@@ -1101,7 +1124,7 @@ int main(int argc, char** argv)
     }
     if (argc > 1 && std::string(argv[1]) == "--shared")
     {
-        try { RunCompactionEstimateTest(); RunGameDataSharingProbeTest(); RunSharedArchiveTest(); return 0; }
+        try { RunScanLimitTest(); RunCompactionEstimateTest(); RunGameDataSharingProbeTest(); RunSharedArchiveTest(); return 0; }
         catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
     }
     if (argc > 1 && std::string(argv[1]) == "--prepare-build-version-test")
