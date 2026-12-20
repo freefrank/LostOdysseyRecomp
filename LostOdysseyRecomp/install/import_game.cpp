@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <exception>
 #include <fstream>
 #include <functional>
@@ -344,54 +345,6 @@ std::string ArchiveSha256(const std::filesystem::path& path, uint64_t size, cons
     if (in.bad() || total != size) return {};
     return xenos::resources::Sha256Hex(hash.Finalize());
 }
-
-// Holds <root>/.import.lock: one import or compaction per game folder at a time.
-// A killed run does not block the next one: Windows deletes the file when the
-// handle closes, and elsewhere the flock ends with the process.
-class DestinationLock
-{
-public:
-    explicit DestinationLock(const std::filesystem::path& root) : path_(root / ".import.lock")
-    {
-#ifdef _WIN32
-        handle_ = CreateFileW(path_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-        if (handle_ == INVALID_HANDLE_VALUE) throw Error(Busy);
-#else
-        fd_ = open(path_.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
-        // A holder removes the file before unlocking; a lock taken on a removed file is no lock.
-        struct stat held{}, named{};
-        if (fd_ < 0 || flock(fd_, LOCK_EX | LOCK_NB) != 0 || fstat(fd_, &held) != 0 ||
-            stat(path_.c_str(), &named) != 0 || held.st_ino != named.st_ino || held.st_dev != named.st_dev)
-        {
-            if (fd_ >= 0) close(fd_);
-            throw Error(Busy);
-        }
-#endif
-    }
-    ~DestinationLock()
-    {
-#ifdef _WIN32
-        CloseHandle(handle_);
-#else
-        std::error_code ec;
-        std::filesystem::remove(path_, ec);
-        close(fd_);
-#endif
-    }
-    DestinationLock(const DestinationLock&) = delete;
-    DestinationLock& operator=(const DestinationLock&) = delete;
-
-private:
-    static constexpr const char* Busy = "Another import owns this destination. If an earlier import crashed, "
-                                        "close all importers before removing .import.lock.";
-    std::filesystem::path path_;
-#ifdef _WIN32
-    HANDLE handle_ = INVALID_HANDLE_VALUE;
-#else
-    int fd_ = -1;
-#endif
-};
 
 struct ExecutionInfo
 {
@@ -724,7 +677,9 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
         bool insideDisc = false;
     };
 
-    std::vector<Task> pending;
+    // Nearest folders first, so a disc is found before unrelated deeper
+    // folders use up the entry limit.
+    std::deque<Task> pending;
     for (const auto& p : paths)
     {
         std::error_code ec;
@@ -737,12 +692,13 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
     std::vector<std::pair<std::filesystem::path, std::string>> rejected;
 
     size_t entriesCount = 0;
+    bool skippedFolders = false;
 
     while (!pending.empty())
     {
         cancelCheck();
-        auto task = pending.back();
-        pending.pop_back();
+        auto task = pending.front();
+        pending.pop_front();
 
         std::string key = ToLower(task.path.generic_string());
         if (seen.count(key)) continue;
@@ -770,10 +726,6 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
                 std::sort(children.begin(), children.end(), [](const auto& a, const auto& b) {
                     return ToLower(a.filename().string()) < ToLower(b.filename().string());
                 });
-
-                entriesCount += children.size();
-                if (entriesCount > MAX_DISCOVERY_ENTRIES)
-                    throw Error("Too many source entries; select a closer folder");
 
                 bool hasDefaultXex = false;
                 bool hasData0000 = false;
@@ -805,10 +757,13 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
 
                 if (task.depth < MAX_DISCOVERY_DEPTH)
                 {
-                    for (auto it = children.rbegin(); it != children.rend(); ++it)
-                    {
-                        pending.push_back({*it, task.depth + 1, false, task.insideDisc});
-                    }
+                    // A folder that does not fit is skipped, except its disc images.
+                    const bool fits = entriesCount + children.size() <= MAX_DISCOVERY_ENTRIES;
+                    if (fits) entriesCount += children.size();
+                    else skippedFolders = true;
+                    for (const auto& child : children)
+                        if (fits || ToLower(child.extension().string()) == ".iso")
+                            pending.push_back({child, task.depth + 1, false, task.insideDisc});
                 }
             }
             else if (std::filesystem::is_regular_file(task.path, ec))
@@ -924,6 +879,9 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
             throw Error("Too many content candidates; select a closer folder");
     }
 
+    if (skippedFolders && discs.empty() && packages.empty())
+        throw Error("Too many source entries; select a closer folder");
+
     DiscoveredSources result;
     for (const auto& [p, k] : discs)
         result.candidates.emplace_back(p, k);
@@ -998,6 +956,66 @@ bool ExistingDlcPayloadMatches(const std::filesystem::path& target, const StfsPa
 }
 
 } // namespace
+
+struct DestinationLock::Handle
+{
+    explicit Handle(std::filesystem::path path) : path_(std::move(path))
+    {
+#ifdef _WIN32
+        handle_ = CreateFileW(path_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (handle_ == INVALID_HANDLE_VALUE) throw Error(Busy);
+#else
+        fd_ = open(path_.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        // A holder removes the file before unlocking; a lock taken on a removed file is no lock.
+        struct stat held{}, named{};
+        if (fd_ < 0 || flock(fd_, LOCK_EX | LOCK_NB) != 0 || fstat(fd_, &held) != 0 ||
+            stat(path_.c_str(), &named) != 0 || held.st_ino != named.st_ino || held.st_dev != named.st_dev)
+        {
+            if (fd_ >= 0) close(fd_);
+            throw Error(Busy);
+        }
+#endif
+    }
+    ~Handle()
+    {
+#ifdef _WIN32
+        CloseHandle(handle_);
+#else
+        std::error_code ec;
+        std::filesystem::remove(path_, ec);
+        close(fd_);
+#endif
+    }
+    Handle(const Handle&) = delete;
+    Handle& operator=(const Handle&) = delete;
+
+private:
+    static constexpr const char* Busy = "Another import owns this destination. If an earlier import crashed, "
+                                        "close all importers before removing .import.lock.";
+    std::filesystem::path path_;
+#ifdef _WIN32
+    HANDLE handle_ = INVALID_HANDLE_VALUE;
+#else
+    int fd_ = -1;
+#endif
+};
+
+DestinationLock::DestinationLock(const std::filesystem::path& root)
+{
+    // Per thread, so another thread of this process still finds the folder busy.
+    thread_local std::map<std::filesystem::path, std::weak_ptr<Handle>> held;
+    std::error_code ec;
+    auto path = std::filesystem::absolute(root, ec).lexically_normal() / ".import.lock";
+    if (ec) path = root / ".import.lock";
+    auto& entry = held[path];
+    handle_ = entry.lock();
+    if (!handle_)
+    {
+        handle_ = std::make_shared<Handle>(path);
+        entry = handle_;
+    }
+}
 
 // ----------------------------------------------------------------------------
 // Public API Implementations
@@ -1244,6 +1262,8 @@ static InstallResult ImportContentImpl(const ContentScan& selection,
 
     if (selection.discs.empty() && selection.packages.empty())
         throw Error("Select at least one disc or DLC package");
+    // The folder's content may change from here on, so a finished-build record no longer holds.
+    std::filesystem::remove(dest / BuildMarkerName, ec);
 
     // Exclusive staging: never delete a pre-existing staging path (it may hold
     // the only copy of a previous transaction's failed rollback).
@@ -2011,7 +2031,7 @@ bool WriteGamePath(const std::filesystem::path& executableDirectory,
     std::error_code ec;
     auto absExe = std::filesystem::absolute(executableDirectory, ec).lexically_normal();
     auto configPath = os::user_paths::UsePortableLayout()
-        ? absExe / "game-path.txt"
+        ? os::user_paths::PortableRoot(absExe) / "game-path.txt"
         : os::user_paths::ConfigDir() / "game-path.txt";
 
     std::filesystem::create_directories(configPath.parent_path(), ec);

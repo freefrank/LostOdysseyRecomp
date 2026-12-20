@@ -259,6 +259,33 @@ int main(int argc, char** argv) {
         Check(HalfToFloat(hdrOut[contact].r) > 1.0f && rgbaMask < 1 &&
               std::abs(hdrMask - rgbaMask) < .04,
               "HDR values above 1 retain the same AO visibility mask as RGBA8");
+        // The in-place form multiplies the same mask into a larger scene target,
+        // without the gamma the composed (display-encoded) image needs.
+        constexpr uint32_t TargetWidth = Width + 16, TargetHeight = Height + 8;
+        auto scene = gpu.device->createTexture(RenderTextureDesc::Texture2D(TargetWidth, TargetHeight, 1,
+            RenderFormat::R16G16B16A16_FLOAT, RenderTextureFlag::RENDER_TARGET));
+        Check(bool(scene), "scene target allocation");
+        const std::vector<Half4> sceneColors(TargetWidth * TargetHeight, {0x4000,0x4000,0x4000,0x3800});
+        gpu.Upload(scene.get(), sceneColors.data(), TargetWidth, TargetHeight, RenderFormat::R16G16B16A16_FLOAT, 8);
+        const RenderTexture* sceneTarget = scene.get();
+        auto framebuffer = gpu.device->createFramebuffer(RenderFramebufferDesc(&sceneTarget, 1));
+        Check(bool(framebuffer), "scene framebuffer");
+        gpu.commands->begin();
+        gpu.commands->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(scene.get(), RenderTextureLayout::COLOR_WRITE));
+        const auto lease = gpu.ao.Modulate(gpu.commands.get(), input, framebuffer.get(), RenderFormat::R16G16B16A16_FLOAT);
+        Check(bool(lease), gpu.ao.LastError().c_str());
+        gpu.commands->setFramebuffer(nullptr);
+        auto sceneRead = gpu.QueueRead(scene.get(), TargetWidth, TargetHeight, RenderFormat::R16G16B16A16_FLOAT, 8);
+        gpu.Submit();
+        const auto sceneOut = gpu.Collect<Half4>(sceneRead);
+        for (uint32_t y = 0; y < TargetHeight; ++y) for (uint32_t x = 0; x < TargetWidth; ++x) {
+            const Half4 pixel = sceneOut[size_t(y) * TargetWidth + x];
+            const float expected = x < Width && y < Height ?
+                2.0f * std::pow(HalfToFloat(hdrOut[size_t(y) * Width + x].r) / 2.0f, 2.2f) : 2.0f;
+            Check(pixel.a == 0x3800 && std::abs(HalfToFloat(pixel.r) - expected) < .004f &&
+                  pixel.r == pixel.g && pixel.g == pixel.b,
+                  "in-place AO applies the composed visibility in linear light, keeps alpha and stays inside the view");
+        }
         // Record two outputs and a resize before the first submission completes.
         // Their distinct resources must keep the first draw's descriptors intact.
         gpu.commands->begin();

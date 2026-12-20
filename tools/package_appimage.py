@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from portable_shader_pack_payload import stage_shader_pack_license
 from appimage_compat import CompatibilityError, compiler_libraries, validate_abi, validate_loader
+from recomplauncher_linux import package as package_launcher, profile_bytes as launcher_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 LINUX_PACKAGING = ROOT / "packaging/linux"
@@ -178,6 +179,8 @@ def main():
         steam_artwork.mkdir(parents=True)
         for filename in ("portrait.png", "header.png", "hero.png", "logo.png", "icon.png"):
             shutil.copy2(ROOT / "assets/steam" / filename, steam_artwork / filename)
+        # RecompLauncher reads /recomplauncher.json from the AppImage itself.
+        (appdir / "recomplauncher.json").write_bytes(launcher_profile())
         if args.dry_layout:
             print(f"AppDir: {appdir}")
             for path in sorted(appdir.rglob("*")):
@@ -239,10 +242,15 @@ def main():
         validate_appdir_links(final_appdir)
         validate_abi(final_appdir)
         validate_loader(final_appdir)
+        if (final_appdir / "recomplauncher.json").read_bytes() != launcher_profile():
+            raise SystemExit("The AppImage does not carry the Linux recomplauncher.json")
         if dlss_runtime.is_file():
             validate_ngx_snippet(dlss_runtime, final_appdir)
         destination = output / f"{name}.AppImage"
         shutil.move(str(produced), destination)
+        launcher_bundle = output / f"{name}.tar.gz"
+        package_launcher(destination, launcher_bundle)
+        print(f"LauncherBundle: {launcher_bundle.name}")
         if appdir_destination:
             appdir_destination.parent.mkdir(parents=True, exist_ok=True)
             # Flatpak consumes the same bytes that were verified above.

@@ -114,6 +114,14 @@ int main()
     prompts.Disconnected(12);
     Check(!prompts.PlayStation(), "all controllers removed");
 
+    // Keep host controllers out of this test. hid::Init() opens every gamepad,
+    // and an idle physical pad found first stays the prompt device (a DualSense
+    // forces PlayStation prompts). SDL applies this allow-list to hardware
+    // backends only, so the virtual pads below stay visible. OVERRIDE wins over
+    // an SDL_GAMECONTROLLER_IGNORE_DEVICES[_EXCEPT] environment variable.
+    Check(SDL_SetHintWithPriority(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT,
+                                  "0x0000/0x0000", SDL_HINT_OVERRIDE),
+          "isolate virtual test controllers");
     hid::Init();
     const SDL_JoystickID first = AttachVirtualGamepad();
     const SDL_JoystickID second = AttachVirtualGamepad();
@@ -139,8 +147,12 @@ int main()
     SDL_SetJoystickVirtualButton(b, SDL_GAMEPAD_BUTTON_EAST, 1);
     auto state = sample();
     Check((state.wButtons & XAMINPUT_GAMEPAD_B) && !(state.wButtons & XAMINPUT_GAMEPAD_A), "second controller takes over");
+    hid::HandleKeyboardEvent(SDL_SCANCODE_F12, true);
+    hid::HandleKeyboardEvent(SDL_SCANCODE_F12, false);
+    Check(!hid::UsesKeyboardPrompts(), "an unbound key keeps the pad prompts");
     hid::HandleKeyboardEvent(SDL_SCANCODE_Z, true);
     state = sample();
+    Check(hid::UsesKeyboardPrompts(), "a bound key switches to keyboard prompts");
     Check(!hid::UsesPlayStationPrompts(), "keyboard retains regular prompts");
     Check((state.wButtons & (XAMINPUT_GAMEPAD_A | XAMINPUT_GAMEPAD_B)) == (XAMINPUT_GAMEPAD_A | XAMINPUT_GAMEPAD_B), "keyboard with connected controllers");
     hid::HandleKeyboardEvent(SDL_SCANCODE_Z, false);

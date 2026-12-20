@@ -31,12 +31,14 @@ Download the package for your platform, import the game from your own discs, and
 
 You need Windows x64 and a CPU with AVX. The game uses Vulkan by default; Direct3D 12 can be chosen in the settings. Settings you already saved keep their renderer.
 
-1. Download `LostOdysseyRecomp-windows-x64-v1.1.0.zip` from the [latest release](https://github.com/freefrank/LostOdysseyRecomp/releases/latest).
+1. Download `LostOdysseyRecomp-windows-x64-v1.2.0.zip` from the [latest release](https://github.com/freefrank/LostOdysseyRecomp/releases/latest).
 2. Extract the whole ZIP to a writable folder outside `Program Files`.
 3. Run `LostOdysseyRecomp.exe`. The importer opens when no game is found.
 4. Choose the languages and graphics options. The game may offer to download precompiled shaders first; see [Shader preparation](#shader-preparation).
 
 The ZIP also contains an `mo2` folder with the plugins for Mod Organizer 2; see [Mod Organizer 2](wiki/Mod-Organizer-2.md).
+
+**Playing through RecompLauncher:** Windows ZIPs and Linux launcher `.tar.gz` bundles built from this source include `recomplauncher.json` for headless disc/DLC import and graphics settings. On Linux, choose the `.tar.gz` package, which includes the AppImage and its Linux profile. Use a launcher build with the `save.bin` backup fix and verify a fresh backup. See [integration details, package selection and delivery status](https://github.com/freefrank/LostOdysseyRecomp/blob/main/docs/RECOMPLAUNCHER.md).
 
 <a id="automatic-content-import"></a>
 
@@ -114,17 +116,17 @@ Linux uses Vulkan. Steam Deck and other Linux hardware have had limited testing.
 
 ### AppImage
 
-Download `LostOdysseyRecomp-linux-x64-v1.1.0.AppImage`, then run:
+Download `LostOdysseyRecomp-linux-x64-v1.2.0.AppImage`, then run:
 
 ```bash
-chmod +x LostOdysseyRecomp-linux-x64-v1.1.0.AppImage
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage
+chmod +x LostOdysseyRecomp-linux-x64-v1.2.0.AppImage
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage
 ```
 
 Import the game in the importer, or start it with a game folder directly:
 
 ```bash
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage --game /path/to/game
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage --game /path/to/game
 ```
 
 The AppImage keeps saves and settings in your user folders; see [file locations](#file-locations).
@@ -148,7 +150,7 @@ flatpak install --user flathub org.freedesktop.Platform//26.08
 Then install and run the downloaded bundle:
 
 ```bash
-flatpak --user install --bundle LostOdysseyRecomp-linux-x64-v1.1.0.flatpak
+flatpak --user install --bundle LostOdysseyRecomp-linux-x64-v1.2.0.flatpak
 flatpak run io.github.freefrank.LostOdysseyRecomp
 ```
 
@@ -176,7 +178,7 @@ flatpak override --user --talk-name=org.freedesktop.Flatpak com.valvesoftware.St
 
 You need an Apple Silicon Mac with macOS 15 or later. The app is not notarized, so macOS blocks the first launch.
 
-1. Download `LostOdysseyRecomp-macos-arm64-v1.1.0.dmg` and open it.
+1. Download `LostOdysseyRecomp-macos-arm64-v1.2.0.dmg` and open it.
 2. Drag `LostOdysseyRecomp.app` onto the Applications link, then eject the disk image.
 3. Open `LostOdysseyRecomp` from Applications. macOS blocks it the first time. Open **System Settings → Privacy & Security**, scroll to Security and choose **Open Anyway** next to the app (the button appears only after a blocked launch). Choose **Open** when macOS asks again; it may ask for your password. Later launches need no approval.
 4. The importer opens when no game is found; see [Importing game data](#automatic-content-import).
@@ -285,6 +287,7 @@ Saves cannot be moved back to a console.
 | :--- | :--- |
 | `--game <path>` | Use this game: a folder with `default.xex` or `disc1/`, or the `default.xex` file. Skips the importer; exits with an error if no `default.xex` is found. |
 | `--install` | Open the importer even when a game is set up, then exit. |
+| `--prepare-content --source <path> --destination <folder>` | Import discs and DLC without a window, then exit. Repeat `--source` for multiple sources, or give one file per slot with `--disc1=<path>` to `--disc4` and `--dlc1=<path>` to `--dlc3`. Reports progress on stdout and errors on stderr; see [RecompLauncher integration](https://github.com/freefrank/LostOdysseyRecomp/blob/main/docs/RECOMPLAUNCHER.md). |
 | `--add-to-steam` | Add the game to Steam with library artwork, then exit with a status code. Close Steam first; add it again if you move the game. |
 | `--setup` | Open the setup page, then start the game (Windows; elsewhere it only saves the current settings). |
 | `--setup-only` | Like `--setup`, then exit. |
@@ -292,11 +295,11 @@ Saves cannot be moved back to a console.
 | `--compact-game-data` | Store archives that are the same on several discs once, then exit. Safe to stop and run again; the log shows the space freed. |
 | `--quiet-kernel` | Leave kernel trace lines out of the log. |
 
-Write `--game <path>` as two arguments; `--game=<path>` and unknown arguments are ignored. The program prints nothing to a console; check the log.
+Write `--game <path>` as two arguments; `--game=<path>` and unknown arguments are ignored during normal launches. `--prepare-content` rejects unknown or incomplete arguments. Normal game launches write diagnostics to the log.
 
 ```bash
 LostOdysseyRecomp.exe --game "D:\Games\Lost Odyssey"
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage --game ~/Games/LostOdyssey
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage --game ~/Games/LostOdyssey
 flatpak run io.github.freefrank.LostOdysseyRecomp --game ~/Games/LostOdyssey
 LostOdysseyRecomp.app/Contents/MacOS/LostOdysseyRecomp --game ~/Games/LostOdyssey
 ```
@@ -309,7 +312,7 @@ Environment variables override the saved settings for one run:
 | `LO_FPS` | Frame-rate cap from 0 to 1000; `0` means uncapped. |
 | `LO_FG_PROVIDER`, `LO_FG_MODE`, `LO_FG_MULTIPLIER`, `LO_FG_TARGET_FPS` | Frame generation: `off`/`dlss`/`fsr`/`xess`; `off`/`fixed`/`dynamic`; 2–6; target FPS ([details](notes/vulkan-fg-fsr4-metalfx.md)). |
 | `LO_OPTISCALER_PATH` | Windows: full path to your own `OptiScaler.dll` ([setup](notes/vulkan-fg-fsr4-metalfx.md#optional-optiscaler-loading-on-windows)). |
-| `LO_NO_UPDATE` | Any value other than `0` skips the update check. |
+| `LO_NO_UPDATE` | Any value other than `0` skips the update check. RecompLauncher sets `RECOMPLAUNCHER=1`, which does the same. |
 | `LO_SAVE_DIR` | Full path to a `save/` folder, containing `userNN` slot folders; useful for syncing Windows and Android saves. |
 | `LO_PROFILE_DIR`, `LO_SHADER_CACHE_DIR`, `LO_MODS_DIR` | Use another profile, shader cache or mods folder. An empty `LO_SHADER_CACHE_DIR` turns the shader cache off. |
 | `LO_MODS` | `0` or `false` disables mods. |

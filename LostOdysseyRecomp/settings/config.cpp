@@ -1,4 +1,5 @@
 #include "config.h"
+#include "ini.h"
 #include <debug/fast_forward.h>
 #include <atomic>
 #include <gpu/frame_rate.h>
@@ -34,6 +35,7 @@ std::string PackId(std::string text)
 Config Validate(Config value)
 {
     value.encounterRate = ValidEncounterRate(value.encounterRate);
+    value.battleIntroSkip = ValidBattleIntroSkip(value.battleIntroSkip);
     value.gpuDevice = TextValue(std::move(value.gpuDevice));
     value.displayName = TextValue(std::move(value.displayName));
     value.gameLanguagePack = PackId(std::move(value.gameLanguagePack));
@@ -67,7 +69,7 @@ Config Validate(Config value)
     value.displayGamma = std::clamp(value.displayGamma, 50u, 150u);
     if (!gpu::upscaling::KnownUpscaler(value.upscaler)) value.upscaler = gpu::upscaling::Upscaler::Off;
     value.dlssQuality = gpu::upscaling::NormalizeDlssQuality(value.dlssQuality);
-    if (value.dlssModel > 1) value.dlssModel = 0;
+    if (value.dlssModel > 2) value.dlssModel = 0;
     value.fsrQuality = gpu::upscaling::NormalizeFsrQuality(value.fsrQuality);
     value.fsrSharpnessPercent = std::min(value.fsrSharpnessPercent, 100u);
     value.dlssNeuralRendering = std::min(value.dlssNeuralRendering, DlssNeuralRenderingMaxPasses);
@@ -154,7 +156,7 @@ Config Read()
         auto equal = key.find('=');
         if (equal == std::string::npos)
             continue;
-        const auto name = key.substr(0, equal);
+        const std::string name(ini::Trim(std::string_view(key).substr(0, equal)));
         // Presence wins over the legacy key even if the new value is malformed.
         if (name == "antialiasing") { hasAntialiasing = true; value.antialiasing = 0; }
         if (name == "encounter_rate") { hasEncounterRate = true; value.encounterRate = EncounterRate::Normal; }
@@ -163,7 +165,7 @@ Config Read()
         if (name == "anisotropic_filtering") value.anisotropicFiltering = 0;
         if (name == "aspect_ratio") hasAspectRatio = true;
         uint32_t number = 0;
-        const auto digits = key.substr(equal + 1);
+        const std::string digits(ini::Trim(std::string_view(key).substr(equal + 1)));
         if (name == "gpu_device" || name == "display_name" || name == "game_language_pack")
         {
             (name == "gpu_device" ? value.gpuDevice : name == "display_name" ? value.displayName : value.gameLanguagePack) =
@@ -191,7 +193,7 @@ Config Read()
         auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), number);
         if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size())
             continue;
-        key.resize(equal);
+        key = name;
         if (key == "ui_language")
             value.uiLanguage = number;
         else if (key == "debug_language")
@@ -321,6 +323,8 @@ Config Read()
             value.encounterRate = ValidEncounterRate(EncounterRate(number));
         else if (key == "battle_exp_double" && number <= 1)
             value.battleExpDouble = number == 1;
+        else if (key == "battle_intro_skip" && number <= 2)
+            value.battleIntroSkip = BattleIntroSkip(number);
         else if (key == "fast_forward" && number <= 1)
             value.fastForward = number == 1;
         else if (key == "fast_forward_mode")
@@ -430,6 +434,7 @@ void PreviewConfig(const Config &value)
     merged.saveAnywhere = Current().saveAnywhere;
     merged.encounterRate = Current().encounterRate;
     merged.battleExpDouble = Current().battleExpDouble;
+    merged.battleIntroSkip = Current().battleIntroSkip;
     CopyFastForward(merged, Current());
     merged.menuAnimationRate = Current().menuAnimationRate;
     merged.audioOutput = Current().audioOutput;
@@ -519,6 +524,7 @@ static bool WriteConfig(const Config &value)
            << "\nsave_anywhere=" << (value.saveAnywhere ? 1 : 0)
            << "\nencounter_rate=" << uint32_t(value.encounterRate)
            << "\nbattle_exp_double=" << (value.battleExpDouble ? 1 : 0)
+           << "\nbattle_intro_skip=" << uint32_t(value.battleIntroSkip)
            << "\nfast_forward=" << (value.fastForward ? 1 : 0)
            << "\nfast_forward_mode=" << value.fastForwardMode
            << "\nfast_forward_button=" << value.fastForwardButton
@@ -551,6 +557,7 @@ bool SaveConfig(const Config &requested)
     value.saveAnywhere = Current().saveAnywhere;
     value.encounterRate = Current().encounterRate;
     value.battleExpDouble = Current().battleExpDouble;
+    value.battleIntroSkip = Current().battleIntroSkip;
     CopyFastForward(value, Current());
     value.menuAnimationRate = Current().menuAnimationRate;
     value.audioOutput = Current().audioOutput;
@@ -630,6 +637,15 @@ bool SaveBattleExpDouble(bool enabled)
     persisted.battleExpDouble = enabled;
     if (!WriteConfig(persisted)) return false;
     Current().battleExpDouble = enabled;
+    return true;
+}
+bool SaveBattleIntroSkip(BattleIntroSkip mode)
+{
+    std::lock_guard lock(mutex);
+    auto persisted = Read();
+    persisted.battleIntroSkip = ValidBattleIntroSkip(mode);
+    if (!WriteConfig(persisted)) return false;
+    Current().battleIntroSkip = persisted.battleIntroSkip;
     return true;
 }
 bool SaveFastForward(bool enabled, uint32_t mode, uint32_t rate, bool keepAudioPitch, uint32_t button)

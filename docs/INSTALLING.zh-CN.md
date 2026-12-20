@@ -31,12 +31,14 @@
 
 需要 Windows x64 和支持 AVX 的 CPU。默认使用 Vulkan，也可以在设置中改用 Direct3D 12。已保存的设置保留原来的渲染器。
 
-1. 从[最新发布页](https://github.com/freefrank/LostOdysseyRecomp/releases/latest)下载 `LostOdysseyRecomp-windows-x64-v1.1.0.zip`。
+1. 从[最新发布页](https://github.com/freefrank/LostOdysseyRecomp/releases/latest)下载 `LostOdysseyRecomp-windows-x64-v1.2.0.zip`。
 2. 把整个 ZIP 解压到可写目录，不要放在 `Program Files` 下。
 3. 运行 `LostOdysseyRecomp.exe`。找不到游戏时会打开导入器。
 4. 选择语言和图形选项。游戏可能会先询问是否下载预编译着色器，见[着色器准备](#shader-preparation)。
 
 ZIP 中还有一个 `mo2` 文件夹，里面是 Mod Organizer 2 的插件，用法见[Mod Organizer 2](wiki/Mod-Organizer-2.md)。
+
+**通过 RecompLauncher 游玩：** 本源码构建的 Windows ZIP 与 Linux 启动器 `.tar.gz` 包内含 `recomplauncher.json`，提供无窗口光盘/DLC 导入与画质设置。Linux 请选 `.tar.gz` 包，其中包含 AppImage 和 Linux 配置。请使用已修复 `save.bin` 备份的启动器版本，并检查新的备份。参见[集成说明、包选择与交付状态](https://github.com/freefrank/LostOdysseyRecomp/blob/main/docs/RECOMPLAUNCHER.md)。
 
 <a id="automatic-content-import"></a>
 
@@ -114,17 +116,17 @@ Linux 使用 Vulkan。Steam Deck 和其他 Linux 硬件的测试还不多。从�
 
 ### AppImage
 
-下载 `LostOdysseyRecomp-linux-x64-v1.1.0.AppImage` 后运行：
+下载 `LostOdysseyRecomp-linux-x64-v1.2.0.AppImage` 后运行：
 
 ```bash
-chmod +x LostOdysseyRecomp-linux-x64-v1.1.0.AppImage
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage
+chmod +x LostOdysseyRecomp-linux-x64-v1.2.0.AppImage
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage
 ```
 
 可以在导入器里导入游戏，也可以直接指定游戏文件夹启动：
 
 ```bash
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage --game /path/to/game
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage --game /path/to/game
 ```
 
 AppImage 把存档和设置放在当前用户的目录，见[文件位置](#file-locations)。
@@ -146,7 +148,7 @@ flatpak install --user flathub org.freedesktop.Platform//26.08
 再安装并运行下载的 bundle：
 
 ```bash
-flatpak --user install --bundle LostOdysseyRecomp-linux-x64-v1.1.0.flatpak
+flatpak --user install --bundle LostOdysseyRecomp-linux-x64-v1.2.0.flatpak
 flatpak run io.github.freefrank.LostOdysseyRecomp
 ```
 
@@ -174,7 +176,7 @@ flatpak override --user --talk-name=org.freedesktop.Flatpak com.valvesoftware.St
 
 需要 macOS 15 或更高版本的 Apple Silicon Mac。应用未经公证，macOS 会拦截首次启动。
 
-1. 下载 `LostOdysseyRecomp-macos-arm64-v1.1.0.dmg` 并打开。
+1. 下载 `LostOdysseyRecomp-macos-arm64-v1.2.0.dmg` 并打开。
 2. 把 `LostOdysseyRecomp.app` 拖到 Applications 链接上，然后推出磁盘映像。
 3. 从“应用程序”打开 `LostOdysseyRecomp`。macOS 第一次会拦截它。打开 **系统设置 → 隐私与安全性**，滚动到“安全性”，点击应用旁的 **仍要打开**（这个按钮只在启动被拦截后出现）。macOS 再次询问时点击 **打开**，可能需要输入密码。之后的启动不再需要批准。
 4. 找不到游戏时会打开导入器，见[导入游戏数据](#automatic-content-import)。
@@ -287,6 +289,7 @@ Xenia 的存档格式相同，不需要转换。
 | :--- | :--- |
 | `--game <路径>` | 使用指定的游戏：包含 `default.xex` 或 `disc1/` 的文件夹，或 `default.xex` 文件。跳过导入器；找不到 `default.xex` 时报错退出。 |
 | `--install` | 即使已经设置好游戏也打开导入器，完成后退出。 |
+| `--prepare-content --source <路径> --destination <文件夹>` | 无窗口导入光盘和 DLC 后退出。可重复 `--source` 指定多个来源，也可用 `--disc1=<路径>` 至 `--disc4`、`--dlc1=<路径>` 至 `--dlc3` 为每个位置各指定一个文件；进度写入标准输出，错误写入标准错误。参见 [RecompLauncher 集成](https://github.com/freefrank/LostOdysseyRecomp/blob/main/docs/RECOMPLAUNCHER.md)。 |
 | `--add-to-steam` | 把游戏及库封面加入 Steam，然后返回状态码并退出。请先关闭 Steam；移动游戏后需重新添加。 |
 | `--setup` | 打开设置页面，然后进入游戏（Windows；其他平台只会保存当前设置）。 |
 | `--setup-only` | 同 `--setup`，完成后退出。 |
@@ -294,11 +297,11 @@ Xenia 的存档格式相同，不需要转换。
 | `--compact-game-data` | 把多张光盘里相同的资源包只存一份，然后退出。可以中途停止后再运行；日志里写有省出的空间。 |
 | `--quiet-kernel` | 日志中不记录内核跟踪行。 |
 
-`--game <路径>` 要写成两个参数，`--game=<路径>` 和无法识别的参数都会被忽略。程序不会向控制台输出内容，请查看日志。
+`--game <路径>` 要写成两个参数；普通启动时会忽略 `--game=<路径>` 和无法识别的参数。`--prepare-content` 会拒绝无法识别或不完整的参数。普通游戏启动的诊断信息写入日志。
 
 ```bash
 LostOdysseyRecomp.exe --game "D:\Games\Lost Odyssey"
-./LostOdysseyRecomp-linux-x64-v1.1.0.AppImage --game ~/Games/LostOdyssey
+./LostOdysseyRecomp-linux-x64-v1.2.0.AppImage --game ~/Games/LostOdyssey
 flatpak run io.github.freefrank.LostOdysseyRecomp --game ~/Games/LostOdyssey
 LostOdysseyRecomp.app/Contents/MacOS/LostOdysseyRecomp --game ~/Games/LostOdyssey
 ```
@@ -311,7 +314,7 @@ LostOdysseyRecomp.app/Contents/MacOS/LostOdysseyRecomp --game ~/Games/LostOdysse
 | `LO_FPS` | 帧率上限，0 到 1000；`0` 表示不限制。 |
 | `LO_FG_PROVIDER`、`LO_FG_MODE`、`LO_FG_MULTIPLIER`、`LO_FG_TARGET_FPS` | 插帧：`off`/`dlss`/`fsr`/`xess`；`off`/`fixed`/`dynamic`；2–6 倍；目标帧率（[详情](notes/vulkan-fg-fsr4-metalfx.md)）。 |
 | `LO_OPTISCALER_PATH` | 仅 Windows：自备 `OptiScaler.dll` 的完整路径（[配置方法](notes/vulkan-fg-fsr4-metalfx.md#optional-optiscaler-loading-on-windows)）。 |
-| `LO_NO_UPDATE` | 设为 `0` 以外的任何值即跳过更新检查。 |
+| `LO_NO_UPDATE` | 设为 `0` 以外的任何值即跳过更新检查。RecompLauncher 设置的 `RECOMPLAUNCHER=1` 效果相同。 |
 | `LO_SAVE_DIR` | `save/` 文件夹的完整路径，里面包含各存档位的 `userNN` 文件夹；可用于同步 Windows 和 Android 存档。 |
 | `LO_PROFILE_DIR`、`LO_SHADER_CACHE_DIR`、`LO_MODS_DIR` | 使用其他个人配置、着色器缓存或 Mod 目录。`LO_SHADER_CACHE_DIR` 设为空值会关闭着色器缓存。 |
 | `LO_MODS` | `0` 或 `false` 关闭 Mod。 |

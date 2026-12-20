@@ -52,6 +52,7 @@
 | :--- | :--- | :--- |
 | Windows x64 | `LostOdysseyRecomp-windows-x64-<版本>.zip` | 把整个 ZIP 解压到可写目录，运行 `LostOdysseyRecomp.exe`。需要支持 AVX 的 CPU。 |
 | Linux x64 | `LostOdysseyRecomp-linux-x64-<版本>.AppImage` | 用 `chmod +x` 加上执行权限后运行。 |
+| Linux x64，RecompLauncher | `LostOdysseyRecomp-linux-x64-<版本>.tar.gz` | 内含 AppImage 与 Linux 启动器配置；请在启动器中选择此包。 |
 | Linux x64 | `LostOdysseyRecomp-linux-x64-<版本>.flatpak` | 先安装 Freedesktop 26.08 运行时，再安装这个 bundle（[安装命令](docs/INSTALLING.zh-CN.md#flatpak)）。 |
 | macOS arm64 | `LostOdysseyRecomp-macos-arm64-<版本>.dmg` | 把 `LostOdysseyRecomp.app` 拖到“应用程序”。需要 macOS 15 或更高版本的 Apple Silicon Mac。 |
 | Android arm64 | `LostOdysseyRecomp-android-arm64-<版本>.apk` | 安装 APK 后先打开一次。需要支持 Vulkan 的 64 位 Android 8.0 及以上设备。 |
@@ -64,6 +65,8 @@ Steam Deck 上，两个 Linux 安装包都可通过 **设置 → 系统 → 添�
 
 启动需要 Disc 1。请使用一套受支持的四盘版本（亚洲多语言版或 USA/Europe 版），不要混装不同版本；[安装指南](docs/INSTALLING.zh-CN.md)介绍如何核对。
 
+支持 [RecompLauncher](https://recomplauncher.com/)：用自己的光盘完成设置，无需编辑文件即可调整画质。参见[详情](docs/RECOMPLAUNCHER.md)。
+
 ### macOS
 
 应用未经公证，macOS 会拦截首次启动：先尝试打开一次，再到 **系统设置 → 隐私与安全性** 点击 **仍要打开**。更新时用新版替换应用。[详细步骤](docs/INSTALLING.zh-CN.md#macos)。
@@ -74,6 +77,7 @@ Steam Deck 上，两个 Linux 安装包都可通过 **设置 → 系统 → 添�
 - **高通设备：** 首次启动前会打开 **GPU driver** 页面，在那里下载 Turnip 驱动。
 - **Mali 设备：** 同样会先打开 **GPU driver** 页面，在那里下载推荐的 PanVK 驱动；需要 Mali-G57、G68、G77、G78 或 Mali-G610 及更新的 GPU。
 - **操作：** 连接手柄后触摸按键自动隐藏。**CTRL** 可以调整触摸按键的大小、透明度和布局。开启“隐藏所有触控控件”后，呼出系统栏或使用 Android 返回可显示 CTRL 4 秒。
+- **副屏：** 在 AYN Thor 等双屏掌机上，副屏显示队伍、地图雷达、背包和触摸按键。**CTRL → 副屏面板**可开关（[详情](docs/DUAL_SCREEN_COMPANION.md)）。
 - **更新：** 新 APK 直接覆盖安装，存档保留。
 - **存档：** **CTRL → Saves and logs** 可以把存档导出成 ZIP，也能导入来自电脑、Xenia 或 RGH 存档转换器的 ZIP。其中 **Keep saves in the game folder（将存档保存在游戏文件夹中）** 选项可把存档放到 `<游戏文件夹>/save/`，方便与电脑同步；默认关闭，下次启动应用时生效。
 - **日志：** **CTRL → Saves and logs → Export logs** 可以把日志导出成 ZIP，用于反馈问题（[详见](docs/INSTALLING.zh-CN.md#android-logs)）。
@@ -167,6 +171,7 @@ Ad0ky 维护一个实验性的 Switch 自制版本，需要运行自定义固件
 | **Inventory** | 把物品和素材设为 1、10、50 或 99，或填满整类。在游戏背包里整理一次即可刷新显示。 |
 | **Equipment** | 修改武器、指环和饰品。 |
 | **Party** | 修改队伍成员、前后排和场景角色。 |
+| **Battle** | **Skip battle animation（跳过战斗动画）**：**关闭**（默认）、**按键跳过**或**总是跳过**。按键跳过：随机战斗一开始就会显示跳过提示，提示显示期间按取消键即可跳过开场。总是跳过：随机战斗自动跳过开场，不显示提示，无需按键。首领战与剧情战斗保留原有开场。 |
 | **Developer** | 原版 **EDIT MENU** 入口：开启后关闭 F1，按 **LT+RT**。 |
 
 **Menu animations（菜单动画）**可把营地菜单打开、关闭和子菜单切换动画设为**正常（1×）**、**快速（2×）**或**更快（4×）**。选择会保存，默认正常。游戏运行和音频保持原速。

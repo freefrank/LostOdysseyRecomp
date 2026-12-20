@@ -2,15 +2,23 @@
 
 namespace gpu::bloom_prefilter
 {
-// Restore the guest pixel footprint before the original nine-tap bloom shader.
+inline constexpr const char* VertexShader = R"hlsl(
+void main(uint id : SV_VertexID, out float4 pos : SV_Position, out float2 uv : TEXCOORD0)
+{
+    uv = float2((id << 1) & 2, id & 2);
+    pos = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+)hlsl";
+// Restore the guest pixel footprint before the original bloom shaders.
 // Exact overlap weights also cover non-integral internal resolution ratios.
+// The target size follows from uv, which runs from 0 to 1 across it.
 inline constexpr const char* PixelShader = R"hlsl(
 Texture2D<float4> src : register(t0, space1);
-float4 main(float4 pos : SV_Position) : SV_Target
+float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
     uint width, height;
     src.GetDimensions(width, height);
-    float2 scale = float2(width, height) / float2(1280.0, 720.0);
+    float2 scale = float2(width, height) / round(1.0 / float2(ddx(uv.x), ddy(uv.y)));
     float2 lower = floor(pos.xy) * scale;
     float2 upper = lower + scale;
     int2 first = int2(floor(lower));
