@@ -12021,6 +12021,13 @@ void main()
                     commandList->beginOcclusionQuery(occlusionPool, occlusionIndex % kOcclusionPoolQueries);
                 }
                 recordProbe.Enter(record_timing::Phase::Draw);
+#ifdef _WIN32
+                const bool markDraw = !vulkan && dred::Enabled();
+                if (markDraw)
+                    dred::BeginDraw(static_cast<plume::D3D12CommandList*>(commandList)->d3dV4,
+                        {key.vs, key.ps, uint32_t(frame), drawsThisFrame, info.primitiveType, indexCount, colorInfo, depthInfo, key.blend,
+                            Reg(REG_LOOP_CONSTANTS + 31), uint32_t(viewport.width), uint32_t(viewport.height)});
+#endif
                 if (useIndices)
                 {
                     RenderIndexBufferView view(RenderBufferReference(preparedIndexBuffer, preparedIndexOffset), uint32_t(indices.size() * 4), RenderFormat::R32_UINT);
@@ -12031,6 +12038,9 @@ void main()
                 {
                     commandList->drawInstanced(indexCount, 1, uint32_t(baseVertex), 0);
                 }
+#ifdef _WIN32
+                if (markDraw) dred::EndDraw(static_cast<plume::D3D12CommandList*>(commandList)->d3dV4);
+#endif
                 recordProbe.Enter(record_timing::Phase::Occlusion);
                 // A counted draw leaves its variant bound: the next draw binds and
                 // pushes its own, and nothing later in this draw's recording runs
