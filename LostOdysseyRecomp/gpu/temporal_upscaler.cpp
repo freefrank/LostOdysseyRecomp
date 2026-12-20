@@ -115,7 +115,7 @@ dlss::SrConfig DlssConfig(const SrRequest& request) {
         return uint8_t(letter >= 'J' && letter <= 'M' ? letter - 'A' + 1 : 0);
     }();
     config.renderPreset = presetOverride ? presetOverride :
-        request.options.dlssModel == 1 ? dlss::kRenderPresetL : dlss::kRenderPresetM;
+        dlss::ModelRenderPreset(request.options.dlssModel);
     return config;
 }
 }

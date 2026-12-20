@@ -304,12 +304,13 @@ int main(int argc, char** argv) {
     Check(settings::edit.dlssQuality==gpu::upscaling::DlssQuality::Dlaa &&
           settings::edit.fsrQuality==gpu::upscaling::FsrQuality::Balanced,"provider-specific qualities preserved");
 #if !LO_PLATFORM_MACOS && !LO_PLATFORM_ANDROID
-    // With DLSS the model row follows quality: M by default, L, and back.
+    // With DLSS the model row follows quality: M by default, L, K, and back.
     settings::edit.upscaler=Upscaler::Dlss;settings::row=int(GraphicsRow::DlssQuality);tick();
     tick(2);Check(settings::row==int(GraphicsRow::DlssModel),"DLSS model directly follows quality");
     Check(settings::snapshot.rows[int(GraphicsRow::DlssModel)].value==L"M","DLSS model defaults to M");
     tick(8);Check(settings::edit.dlssModel==1 && settings::snapshot.rows[int(GraphicsRow::DlssModel)].value==L"L",
                   "DLSS model selects L");
+    tick(8);Check(settings::edit.dlssModel==2,"DLSS model selects K");
     tick(8);Check(settings::edit.dlssModel==0,"DLSS model wraps to M");
     settings::edit.upscaler=Upscaler::Fsr;
 #endif

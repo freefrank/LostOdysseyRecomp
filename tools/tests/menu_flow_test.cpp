@@ -589,18 +589,21 @@ void CheckBr03DlssMenu(uint8_t* base)
     Require(settings::row == int(GraphicsRow::DlssModel), "DLSS model directly follows DLSS quality");
     {
         const auto& model = settings::snapshot.rows[int(GraphicsRow::DlssModel)];
-        Require(!model.hidden && model.enabled && model.choices == std::vector<std::wstring>{L"M", L"L"} &&
-                model.selectedChoice == 0 && model.value == L"M", "DLSS model offers M (default) and L with DLSS");
+        Require(!model.hidden && model.enabled && model.choices == std::vector<std::wstring>{L"M", L"L", L"K"} &&
+                model.selectedChoice == 0 && model.value == L"M", "DLSS model offers M (default), L and K with DLSS");
     }
-    Require(settings::snapshot.help == L"M: steadier and sharper than older models, moderate cost. L: steadiest, least ghosting, but slower, mainly on RTX 20 and 30.",
+    Require(settings::snapshot.help == L"M: steady and sharp, moderate cost. L: steadiest, least ghosting, slowest. K: older model, fastest, suits RTX 20 and 30.",
             "DLSS model help explains the cost of each model");
     settings::pending = 8; Tick(base);
     Require(settings::edit.dlssModel == 1 && settings::snapshot.rows[int(GraphicsRow::DlssModel)].value == L"L",
             "DLSS model right selects L");
     settings::pending = 8; Tick(base);
+    Require(settings::edit.dlssModel == 2 && settings::snapshot.rows[int(GraphicsRow::DlssModel)].value == L"K",
+            "DLSS model right selects K");
+    settings::pending = 8; Tick(base);
     Require(settings::edit.dlssModel == 0, "DLSS model right wraps to M");
     settings::pending = 4; Tick(base);
-    Require(settings::edit.dlssModel == 1, "DLSS model left wraps to L");
+    Require(settings::edit.dlssModel == 2, "DLSS model left wraps to K");
     settings::edit.dlssModel = 0;
     settings::pending = 2; Tick(base);
     Require(settings::row == int(GraphicsRow::DlssNeuralRendering),
@@ -4105,12 +4108,15 @@ int main(int argc, char** argv)
                     "Off roundtrips as zero");
             writeIni("upscaler=1\n");
             Require(settings::Read().dlssModel == 0, "a missing dlss_model defaults to M");
-            writeIni("upscaler=1\ndlss_model=2\n");
+            writeIni("upscaler=1\ndlss_model=3\n");
             Require(settings::Read().dlssModel == 0, "an unknown DLSS model falls back to M");
             settings::Config model{};
             model.upscaler = gpu::upscaling::Upscaler::Dlss;
-            model.dlssModel = 1;
-            Require(settings::SaveConfig(model) && settings::Read().dlssModel == 1, "DLSS model L roundtrips through the INI");
+            for (uint32_t id : {1u, 2u})
+            {
+                model.dlssModel = id;
+                Require(settings::SaveConfig(model) && settings::Read().dlssModel == id, "DLSS models L and K roundtrip through the INI");
+            }
             writeIni("frame_generation_provider=1\nframe_generation_mode=0\nframe_generation_multiplier=6\n");
             const auto maxFg = settings::Read();
             Require(maxFg.frameGenerationProvider == framegen::Provider::Dlss &&

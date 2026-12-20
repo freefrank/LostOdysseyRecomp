@@ -218,7 +218,8 @@ int DlssFlags(const SrConfig& config) {
 
 // The SR model for every quality mode; NGX reads it when the feature is created.
 // The parameter block outlives the feature, so all modes are rewritten each time.
-static_assert(kRenderPresetL == NVSDK_NGX_DLSS_Hint_Render_Preset_L && kRenderPresetM == NVSDK_NGX_DLSS_Hint_Render_Preset_M);
+static_assert(kRenderPresetK == NVSDK_NGX_DLSS_Hint_Render_Preset_K && kRenderPresetL == NVSDK_NGX_DLSS_Hint_Render_Preset_L &&
+    kRenderPresetM == NVSDK_NGX_DLSS_Hint_Render_Preset_M);
 void SetRenderPreset(NVSDK_NGX_Parameter* parameters, uint8_t preset) {
     for (const char* key : {NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality,
              NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance,

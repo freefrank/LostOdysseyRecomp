@@ -26,9 +26,11 @@ inline constexpr uint32_t kMaxNeuralRenderingPasses = 4;
 
 // SR model: the NVSDK_NGX_DLSS_Hint_Render_Preset value both NGX backends set
 // for every quality mode before they create the feature. Settings dlss_model
-// 0 selects M, 1 selects L.
+// 0 selects M, 1 selects L, 2 selects K.
+inline constexpr uint8_t kRenderPresetK = 11;
 inline constexpr uint8_t kRenderPresetL = 12;
 inline constexpr uint8_t kRenderPresetM = 13;
+inline uint8_t ModelRenderPreset(uint32_t model) { return model == 1 ? kRenderPresetL : model == 2 ? kRenderPresetK : kRenderPresetM; }
 inline char RenderPresetLetter(uint8_t preset) { return preset ? char('A' + preset - 1) : '-'; }
 
 // Feature-creation key. The renderer supplies the device epoch with the frame
