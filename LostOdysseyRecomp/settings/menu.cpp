@@ -1543,8 +1543,8 @@ void Publish(uint8_t *base, uint32_t config)
         // Hidden instead of removed so this logical id stays stable for input, drawing and hit-testing.
         dlssQuality.hidden = GraphicsRowHidden(int(GraphicsRow::DlssQuality));
         placeGraphics(GraphicsRow::DlssQuality, std::move(dlssQuality));
-        placeGraphics(GraphicsRow::DlssModel, makeChoices(L"DLSS model", L"DLSS 模型", {L"M", L"L"},
-                   std::min(edit.dlssModel, 1u)));
+        placeGraphics(GraphicsRow::DlssModel, makeChoices(L"DLSS model", L"DLSS 模型", {L"M", L"L", L"K"},
+                   std::min(edit.dlssModel, 2u)));
         // Reuse the existing many-choice control: it shows the selected percentage
         // between arrows without adding another renderer layout or shifting row IDs.
         std::vector<std::wstring> sharpnessChoices;
@@ -1859,8 +1859,8 @@ void Publish(uint8_t *base, uint32_t config)
                            L"效能、平衡、品質或 DLAA。狀態列顯示已提交的模式。");
             break;
         case GraphicsRow::DlssModel:
-            next.help = Tr(L"M: steadier and sharper than older models, moderate cost. L: steadiest, least ghosting, but slower, mainly on RTX 20 and 30.",
-                           L"M：比舊版模型更穩定、更清晰，開銷適中。L：最穩定、拖影最少，但較慢，RTX 20/30 系列尤其明顯。");
+            next.help = Tr(L"M: steady and sharp, moderate cost. L: steadiest, least ghosting, slowest. K: older model, fastest, suits RTX 20 and 30.",
+                           L"M：穩定、清晰，開銷適中。L：最穩定、拖影最少，但最慢。K：較舊的模型，最快，適合 RTX 20/30 系列。");
             break;
         case GraphicsRow::FsrSharpness:
             next.help = Tr(L"FSR sharpening: Off disables RCAS; 1-100% sets sharpening strength.",
@@ -3778,7 +3778,7 @@ PPC_FUNC(sub_822F19B0)
                     qualityMenuIds[cycle(QualityMenuIndex(uint32_t(edit.dlssQuality)), std::size(qualityMenuIds))]);
                 break;
             case GraphicsRow::DlssModel:
-                edit.dlssModel = cycle(std::min(edit.dlssModel, 1u), 2);
+                edit.dlssModel = cycle(std::min(edit.dlssModel, 2u), 3);
                 break;
             case GraphicsRow::FsrSharpness:
                 edit.fsrSharpnessPercent = uint32_t(std::clamp(int(edit.fsrSharpnessPercent) + delta, 0, 100));

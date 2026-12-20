@@ -150,7 +150,8 @@
       "label": "DLSS model",
       "choices": [
         {"label": "M", "set": {"dlss_model": "0"}},
-        {"label": "L", "set": {"dlss_model": "1"}}
+        {"label": "L", "set": {"dlss_model": "1"}},
+        {"label": "K", "set": {"dlss_model": "2"}}
       ],
       "defaults": {"dlss_model": "0"},
       "when": {"upscaler": "1"}
