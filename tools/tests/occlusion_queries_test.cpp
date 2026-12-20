@@ -432,6 +432,57 @@ int main()
         Check(drawn == 6 && sticky.GetStats().hysteresis == 3, "zeros within 4 issues of a visible count stay drawn");
         Check(step(0) == 0, "then the object is culled");
     }
+    {
+        // #796: a batch can complete between a query's BEGIN and END, when a
+        // guest waiting on another record makes the command processor submit.
+        Tracker tracker(Mode::Strict);
+        auto begin = tracker.Begin(0x11b020);
+        tracker.DrawSeen();
+        tracker.DrawMeasured({1, 0, 1.0});
+        Check(tracker.Complete(1, Results({30})).empty(), "an open query has no END to write");
+        tracker.DrawSeen();
+        tracker.DrawMeasured({2, 0, 1.0});
+        Check(!tracker.End(0x11b000), "the rest of the query still waits");
+        auto writes = tracker.Complete(2, Results({12}));
+        Check(writes.size() == 1 && writes[0].measured && Result(begin.record, writes[0].record) == 42,
+            "draws of a batch completed before END count");
+        Check(!tracker.HasAwaited(), "no guest is left waiting");
+        // Every draw counted before END: nothing is left to complete it later.
+        for (const uint64_t samples : {uint64_t(0), uint64_t(9)}) {
+            begin = tracker.Begin(0x11b020);
+            tracker.DrawSeen();
+            tracker.DrawMeasured({3, 0, 1.0});
+            tracker.Complete(3, Results({samples}));
+            const auto end = tracker.End(0x11b000);
+            Check(end && end->apply && end->measured && Result(begin.record, end->record) == samples, "END written at once with its count");
+            Check(!tracker.HasPending() && !tracker.HasAwaited(), "a finished query is not queued");
+        }
+        // A batch that never ran reads as visible.
+        begin = tracker.Begin(0x11b020);
+        tracker.DrawSeen();
+        tracker.DrawMeasured({4, 0, 1.0});
+        tracker.Abandon(4);
+        const auto end = tracker.End(0x11b000);
+        Check(end && !end->measured && Result(begin.record, end->record) == kUnmeasuredSamples, "abandoned draws read visible");
+        // Fast still never culls; History still reports its owner.
+        tracker.SetMode(Mode::Fast);
+        begin = tracker.Begin(0x11b020);
+        tracker.DrawSeen();
+        tracker.DrawMeasured({5, 0, 1.0});
+        tracker.Complete(5, Results({0}));
+        const auto fast = tracker.End(0x11b000);
+        Check(fast && Result(begin.record, fast->record) == 1, "a zero count answers 1 in Fast");
+        tracker.SetMode(Mode::History);
+        const uint64_t owner = HistoryOwner(0x823CD744, 1);
+        tracker.Begin(0x11b020, owner);
+        tracker.DrawSeen();
+        tracker.DrawMeasured({6, 0, 1.0});
+        tracker.Complete(6, Results({5}));
+        Check(tracker.End(0x11b000).has_value(), "history END written at once");
+        std::vector<std::pair<uint64_t, uint32_t>> completed;
+        tracker.TakeCompleted(completed);
+        Check(completed.size() == 1 && completed[0] == std::pair(owner, 5u), "history count reported with its owner");
+    }
     std::cout << "PASS: occlusion query bookkeeping\n";
     return 0;
 }
