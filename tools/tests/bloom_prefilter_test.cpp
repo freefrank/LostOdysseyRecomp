@@ -62,8 +62,7 @@ int main(int argc, char** argv) {
         std::printf("Backend: %s on %s\n", vulkan ? "Vulkan" : "D3D12", device->getDescription().name.c_str());
         const auto binaryFormat = vulkan ? xenos::ShaderBinaryFormat::Spirv : xenos::ShaderBinaryFormat::Dxil;
         const auto shaderFormat = vulkan ? RenderShaderFormat::SPIRV : RenderShaderFormat::DXIL;
-        const char* vertex = "float4 main(uint id:SV_VertexID):SV_Position { float2 uv=float2((id<<1)&2,id&2); return float4(uv*float2(2,-2)+float2(-1,1),0,1); }";
-        auto vb = xenos::CompileCachedHlsl(vertex, "main", "vs_6_0", binaryFormat);
+        auto vb = xenos::CompileCachedHlsl(gpu::bloom_prefilter::VertexShader, "main", "vs_6_0", binaryFormat);
         // Each output column is a 1/64-texel UV step across the edge of the
         // nine-tap footprint. Rows exercise horizontal, vertical and diagonal motion.
         const char* linearShader = R"(
