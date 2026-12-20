@@ -16,7 +16,7 @@ extern "C" PPC_FUNC(__imp__sub_822FA548);
 namespace
 {
 constexpr uint32_t WalkTask = 1;
-constexpr double BlockedSeconds = 3.0;
+constexpr float BlockedSeconds = 3.0f;
 constexpr float MovedDistance = 8.0f;
 
 // Actor fields: where it stands, the number of queued movement tasks, and the first (running)
@@ -37,7 +37,7 @@ struct Walk
 {
     uint32_t actor{};
     Vector destination, from;
-    double still{};
+    float since{}; // world time of the last movement
     bool placed{};
 } walk;
 
@@ -57,6 +57,13 @@ void WriteVector(uint8_t* base, uint32_t address, Vector v)
     PPC_STORE_U32(address, std::bit_cast<uint32_t>(v.x));
     PPC_STORE_U32(address + 4, std::bit_cast<uint32_t>(v.y));
     PPC_STORE_U32(address + 8, std::bit_cast<uint32_t>(v.z));
+}
+
+// WorldInfo.TimeSeconds: stands still while the game is paused.
+float WorldTime(uint8_t* base)
+{
+    const uint32_t level = PPC_LOAD_U32(PPC_LOAD_U32(0x83318744) + 0x50);
+    return std::bit_cast<float>(PPC_LOAD_U32(PPC_LOAD_U32(PPC_LOAD_U32(level + 0x3C)) + 0x310));
 }
 
 uint32_t PlayerPawn(uint8_t* base)
@@ -97,7 +104,7 @@ bool Place(PPCContext& ctx, uint8_t* base, uint32_t actor, Vector target)
 }
 }
 
-void scripted_walk::EngineTick(PPCContext& ctx, uint8_t* base, double seconds)
+void scripted_walk::EngineTick(PPCContext& ctx, uint8_t* base)
 {
     if (!walk.actor) return;
     if (PlayerPawn(base) != walk.actor || !PPC_LOAD_U32(walk.actor + TaskCount))
@@ -108,20 +115,20 @@ void scripted_walk::EngineTick(PPCContext& ctx, uint8_t* base, double seconds)
     if (PPC_LOAD_U8(walk.actor + TaskType) != WalkTask) return; // the walk is still queued
     const Vector at = ReadVector(base, walk.actor + ActorLocation);
     const Vector destination = ReadVector(base, walk.actor + TaskDestination);
+    const float now = WorldTime(base);
     if (destination != walk.destination)
     {
-        walk = {walk.actor, destination, at};
+        walk = {walk.actor, destination, at, now};
         return;
     }
     if (std::hypot(at.x - walk.from.x, at.y - walk.from.y) > MovedDistance)
     {
         walk.from = at;
-        walk.still = 0;
+        walk.since = now;
         return;
     }
-    walk.still += seconds;
-    if (walk.still < BlockedSeconds) return;
-    walk.still = 0;
+    if (now - walk.since < BlockedSeconds) return;
+    walk.since = now;
     if (!walk.placed && Place(ctx, base, walk.actor, destination))
     {
         walk.placed = true;
