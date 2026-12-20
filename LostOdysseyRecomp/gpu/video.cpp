@@ -2339,6 +2339,9 @@ namespace gpu::video
         g_fgDispatch.reset();
         g_fgRuntime.reset();
 #endif
+#ifdef _WIN32
+        dred::ReleaseDrawMarkers();
+#endif
         g_device.reset(); g_interface.reset();
         g_submissionState = {}; g_stopReported = false;
         g_presentProgress.ResetSubmissions();
@@ -2770,7 +2773,10 @@ namespace gpu::video
 #ifdef _WIN32
             // DRED lists unfinished command lists by queue; unnamed ones are the SDKs'.
             if (!g_vulkan && dred::Enabled())
+            {
                 static_cast<plume::D3D12CommandQueue*>(g_queue.get())->d3d->SetName(L"game");
+                dred::CreateDrawMarkers(static_cast<plume::D3D12Device*>(g_device.get())->d3d);
+            }
 #endif
 #if defined(LO_ENABLE_STREAMLINE_FG) && defined(_WIN32)
             if (g_fgDispatch && g_fgDispatch->FeatureSupported()) {

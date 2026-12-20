@@ -15,6 +15,21 @@ namespace gpu::dred
         std::atomic<bool> g_enabled{false};
         std::atomic<bool> g_logged{false};
 
+        // A power of two well above the draws of the frames in flight.
+        constexpr uint32_t kDraws = 16384;
+        Draw g_draws[kDraws];
+        std::atomic<uint32_t> g_recorded{0}; // serial of the last recorded draw
+        std::atomic<uint32_t*> g_marks{nullptr}; // [0] last started, [1] last finished; kept for the process
+        ID3D12Heap* g_markHeap = nullptr;
+        ID3D12Resource* g_markBuffer = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS g_markAddress = 0;
+
+        void Mark(ID3D12GraphicsCommandList4* list, uint32_t slot, uint32_t value, D3D12_WRITEBUFFERIMMEDIATE_MODE mode)
+        {
+            const D3D12_WRITEBUFFERIMMEDIATE_PARAMETER parameter{g_markAddress + slot * sizeof(uint32_t), value};
+            list->WriteBufferImmediate(1, &parameter, &mode);
+        }
+
         const char* OpName(D3D12_AUTO_BREADCRUMB_OP op)
         {
             static constexpr const char* names[] = {"SetMarker", "BeginEvent", "EndEvent", "DrawInstanced",
@@ -104,6 +119,87 @@ namespace gpu::dred
 
     bool Enabled() { return g_enabled.load(std::memory_order_acquire); }
 
+    void CreateDrawMarkers(ID3D12Device* device)
+    {
+        ReleaseDrawMarkers();
+        if (!device || !Enabled()) return;
+        uint32_t* marks = g_marks.load(std::memory_order_acquire);
+        if (!marks) marks = static_cast<uint32_t*>(VirtualAlloc(nullptr, 65536, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        if (!marks) return;
+        marks[0] = marks[1] = g_recorded.load(std::memory_order_relaxed);
+        ID3D12Device3* device3 = nullptr;
+        HRESULT hr = device->QueryInterface(IID_PPV_ARGS(&device3));
+        if (SUCCEEDED(hr))
+        {
+            hr = device3->OpenExistingHeapFromAddress(marks, IID_PPV_ARGS(&g_markHeap));
+            device3->Release();
+        }
+        if (SUCCEEDED(hr))
+        {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = 65536;
+            desc.Height = desc.DepthOrArraySize = desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER; // what such a heap requires
+            hr = device->CreatePlacedResource(g_markHeap, 0, &desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&g_markBuffer));
+        }
+        g_marks.store(marks, std::memory_order_release);
+        if (FAILED(hr) || !g_markBuffer)
+        {
+            LOG_WARNING("video: draw markers unavailable hr={:#x}", uint32_t(hr));
+            ReleaseDrawMarkers();
+            return;
+        }
+        g_markBuffer->SetName(L"draw markers");
+        g_markAddress = g_markBuffer->GetGPUVirtualAddress();
+    }
+
+    void ReleaseDrawMarkers()
+    {
+        g_markAddress = 0;
+        if (g_markBuffer) g_markBuffer->Release();
+        if (g_markHeap) g_markHeap->Release();
+        g_markBuffer = nullptr;
+        g_markHeap = nullptr;
+    }
+
+    void BeginDraw(ID3D12GraphicsCommandList4* list, const Draw& draw)
+    {
+        if (!g_markAddress || !list) return;
+        const uint32_t serial = g_recorded.load(std::memory_order_relaxed) + 1;
+        g_draws[serial % kDraws] = draw;
+        g_recorded.store(serial, std::memory_order_release);
+        Mark(list, 0, serial, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN);
+    }
+
+    void EndDraw(ID3D12GraphicsCommandList4* list)
+    {
+        if (g_markAddress && list)
+            Mark(list, 1, g_recorded.load(std::memory_order_relaxed), D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT);
+    }
+
+    void LogDrawProgress()
+    {
+        const uint32_t* marks = g_marks.load(std::memory_order_acquire);
+        const uint32_t recorded = g_recorded.load(std::memory_order_acquire);
+        if (!marks || !recorded) return;
+        const uint32_t started = *static_cast<const volatile uint32_t*>(marks);
+        const uint32_t finished = *static_cast<const volatile uint32_t*>(marks + 1);
+        LOG_WARNING("dred: guest draws recorded={} started={} finished={}", recorded, started, finished);
+        // Nothing unfinished: show the last draw, the GPU stopped after it.
+        const uint32_t first = int32_t(started - finished) > 0 ? finished + 1 : finished;
+        for (uint32_t serial = first, lines = 0; int32_t(started - serial) >= 0 && lines < 8; ++serial, ++lines)
+        {
+            if (recorded - serial >= kDraws) break;
+            const Draw d = g_draws[serial % kDraws];
+            LOG_WARNING("dred: {} draw={} f{}#{} vs={:016x} ps={:016x} prim={} n={} vp={}x{} rt={:#x} depth={:#x} blend={:#x} loop={:#x}",
+                serial == finished ? "finished" : "unfinished", serial, d.frame, d.number, d.vs, d.ps, d.primitive, d.count,
+                d.width, d.height, d.target, d.depth, d.blend, d.loop);
+        }
+    }
+
     void LogRemovedDevice(ID3D12Device* device)
     {
         if (!device || !Enabled()) return;
@@ -124,6 +220,7 @@ namespace gpu::dred
             dred2->Release();
         }
         LOG_ERROR("dred: device removed reason={:#x} state={}", uint32_t(removed), DeviceStateName(state));
+        LogDrawProgress();
 
         D3D12_DRED_PAGE_FAULT_OUTPUT1 fault{};
         if (SUCCEEDED(dred->GetPageFaultAllocationOutput1(&fault)) && fault.PageFaultVA)
