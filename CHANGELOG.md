@@ -4,6 +4,18 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 
 按新到旧记录简短更新，日期采用 UTC。技术验证见[开发状态](docs/STATUS.md)，后续计划见[路线图](docs/ROADMAP.zh-CN.md)。
 
+## Unreleased
+
+### English
+
+- Fixed random freezes where the picture stopped while the sound kept playing (#796).
+- Started from RecompLauncher, the game no longer updates itself; the launcher does that (#805).
+
+### 简体中文
+
+- 修复画面随机卡住、声音仍继续播放的问题（#796）。
+- 从 RecompLauncher 启动时，游戏不再自行更新，改由启动器负责（#805）。
+
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
 ### English

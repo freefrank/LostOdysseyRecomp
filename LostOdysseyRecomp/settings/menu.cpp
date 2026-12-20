@@ -24,6 +24,7 @@
 #include "language_trace.h"
 #include <apu/audio.h>
 #include <updater/shader_pack_download.h>
+#include <updater/update.h>
 #include <hid/hid.h>
 #include <hid/glyph_atlases.h>
 #if !LO_PLATFORM_ANDROID && !defined(__SWITCH__) && !defined(__NX__) && (defined(_WIN32) || defined(__linux__) || defined(__APPLE__))
@@ -1167,6 +1168,10 @@ std::wstring DlssNotice()
 }
 bool SystemRowHidden(int r)
 {
+    // RecompLauncher keeps the game up to date, so the switch would do nothing.
+    // The saved setting stays as it is for runs without the launcher.
+    if (r == SystemUpdatesRow && updater::UpdatesDisabledBy(nullptr, std::getenv("RECOMPLAUNCHER")))
+        return true;
 #if LO_PLATFORM_ANDROID || defined(__SWITCH__) || defined(__NX__) || !(defined(_WIN32) || defined(__linux__) || defined(__APPLE__))
     return r == SystemDiscordStatusRow || r == SystemAddToSteamRow;
 #else
@@ -1659,6 +1664,7 @@ void Publish(uint8_t *base, uint32_t config)
         addChoices(L"Game language", L"遊戲語言", std::move(gameLanguages),
                    GameLanguageChoiceIndex(gameLanguageChoices, edit.gameLanguage, edit.gameLanguagePack));
         addChoices(L"Automatic updates", L"自動更新", onOff(), edit.automaticUpdates ? 0 : 1);
+        next.rows.back().hidden = SystemRowHidden(SystemUpdatesRow);
         addChoices(L"Discord status", L"Discord 狀態", onOff(), edit.discordStatus ? 0 : 1);
         next.rows.back().hidden = SystemRowHidden(SystemDiscordStatusRow);
         addChoices(L"Debug log", L"除錯日誌", onOff(), edit.debugLog ? 0 : 1);
@@ -3893,7 +3899,7 @@ PPC_FUNC(sub_822F19B0)
                 edit.gameLanguage = choice.id;
                 edit.gameLanguagePack = choice.pack;
             }
-            if (row == SystemUpdatesRow)
+            if (row == SystemUpdatesRow && !SystemRowHidden(row))
                 edit.automaticUpdates = !edit.automaticUpdates;
 #if !LO_PLATFORM_ANDROID && !defined(__SWITCH__) && !defined(__NX__) && (defined(_WIN32) || defined(__linux__) || defined(__APPLE__))
             if (row == SystemDiscordStatusRow)
