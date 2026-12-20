@@ -2986,7 +2986,7 @@ namespace gpu::renderer
             std::map<uint32_t, std::unique_ptr<RenderPipeline>> blitPipelines;
             bool bloomPrefilterEnabled = true;
             uint32_t bloomPrefilterLogs = 0;
-            std::unique_ptr<RenderShader> bloomPrefilterPs;
+            std::unique_ptr<RenderShader> bloomPrefilterVs, bloomPrefilterPs;
             std::unique_ptr<RenderPipeline> bloomPrefilterPipeline;
 
             // Reinterprets one EDRAM class as another: pack the source value into the
@@ -3156,10 +3156,13 @@ namespace gpu::renderer
                 blitVs = device->createShader(v.bytecode.data(), v.bytecode.size(), "main", renderFormat);
                 blitPs = device->createShader(f.bytecode.data(), f.bytecode.size(), "main", renderFormat);
                 if (bloomPrefilterEnabled || getenv("LO_TAA_DIAGNOSTIC_REQUEST")) {
+                    auto bloomVertex = xenos::CompileCachedHlsl(bloom_prefilter::VertexShader, "main", "vs_6_0", binaryFormat);
                     auto bloom = xenos::CompileCachedHlsl(bloom_prefilter::PixelShader, "main", "ps_6_0", binaryFormat);
-                    if (bloom.ok)
+                    if (bloomVertex.ok && bloom.ok) {
+                        bloomPrefilterVs = device->createShader(bloomVertex.bytecode.data(), bloomVertex.bytecode.size(), "main", renderFormat);
                         bloomPrefilterPs = device->createShader(bloom.bytecode.data(), bloom.bytecode.size(), "main", renderFormat);
-                    else LOG_WARNING("renderer: bloom prefilter compilation failed: {}", bloom.errors);
+                    }
+                    else LOG_WARNING("renderer: bloom prefilter compilation failed: {}{}", bloomVertex.errors, bloom.errors);
                 }
             }
 
@@ -4147,13 +4150,14 @@ namespace gpu::renderer
 
 #endif
 
+            // Averages src down to its guest size.
             HostTexture* PrefilterBloom(HostTexture& src, RenderTexture* hdrSource = nullptr)
             {
-                if (!bloomPrefilterPs || !blitVs) return nullptr;
+                if (!bloomPrefilterPs || !bloomPrefilterVs) return nullptr;
                 if (!bloomPrefilterPipeline) {
                     RenderGraphicsPipelineDesc desc;
                     desc.pipelineLayout = pipelineLayout.get();
-                    desc.vertexShader = blitVs.get();
+                    desc.vertexShader = bloomPrefilterVs.get();
                     desc.pixelShader = bloomPrefilterPs.get();
                     desc.depthEnabled = false;
                     desc.depthWriteEnabled = false;
@@ -4170,24 +4174,29 @@ namespace gpu::renderer
                 }
                 if (!Begin()) return nullptr;
                 auto& slot = Gpu();
-                if (slot.bloomPrefilterUsed == slot.bloomPrefilterTextures.size()) {
+                const uint32_t width = src.guestWidth, height = src.guestHeight;
+                auto free = std::find_if(slot.bloomPrefilterTextures.begin() + slot.bloomPrefilterUsed,
+                    slot.bloomPrefilterTextures.end(), [&](const auto& t) { return t->width == width && t->height == height; });
+                if (free == slot.bloomPrefilterTextures.end()) {
                     auto dst = std::make_unique<HostTexture>();
-                    dst->width = dst->guestWidth = 1280;
-                    dst->height = dst->guestHeight = 720;
+                    dst->width = dst->guestWidth = width;
+                    dst->height = dst->guestHeight = height;
                     dst->format = RenderFormat::R16G16B16A16_FLOAT;
-                    dst->texture = device->createTexture(RenderTextureDesc::Texture2D(1280, 720, 1,
+                    dst->texture = device->createTexture(RenderTextureDesc::Texture2D(width, height, 1,
                         dst->format, RenderTextureFlag::RENDER_TARGET));
                     if (!dst->texture) return nullptr;
                     slot.bloomPrefilterTextures.push_back(std::move(dst));
+                    free = slot.bloomPrefilterTextures.end() - 1;
                 }
+                std::iter_swap(free, slot.bloomPrefilterTextures.begin() + slot.bloomPrefilterUsed);
                 HostTexture& dst = *slot.bloomPrefilterTextures[slot.bloomPrefilterUsed++];
                 Transition(src, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
                 Transition(dst, RenderTextureLayout::COLOR_WRITE, RenderBarrierStage::GRAPHICS);
                 auto* set = AcquireSet(1); // Does not submit or change GPU slots.
                 set->setTexture(0, hdrSource ? hdrSource : src.texture.get(), RenderTextureLayout::SHADER_READ);
                 BindTargets(&dst, nullptr);
-                RenderViewport viewport(0.0f, 0.0f, 1280.0f, 720.0f);
-                RenderRect scissor{0, 0, 1280, 720};
+                RenderViewport viewport(0.0f, 0.0f, float(width), float(height));
+                RenderRect scissor{0, 0, int32_t(width), int32_t(height)};
                 commandList->setViewports(&viewport, 1);
                 commandList->setScissors(&scissor, 1);
                 commandList->setPipeline(bloomPrefilterPipeline.get());
@@ -10824,6 +10833,22 @@ void main()
                                 }
                             }
                         }
+                        // The glow streak reads every second guest texel and needs bilinear
+                        // filtering to join them; a larger source leaves gaps between (#773).
+                        const bool streakInput = bloomPrefilterEnabled && s == ps && slot == 0 &&
+                            key.vs == 0xd1b241c74103b6bfull && key.ps == 0xee90000c755c0472ull &&
+                            declared == 1 && dimension == 1 && tex != color &&
+                            tex->format == RenderFormat::R16G16B16A16_FLOAT && tex->guestWidth && tex->guestHeight &&
+                            tex->width > tex->guestWidth && tex->height > tex->guestHeight &&
+                            tex->width <= tex->guestWidth * 8 && tex->height <= tex->guestHeight * 8;
+                        if (streakInput) {
+                            bloomPrefilterInput = tex->texture.get();
+                            bloomFiltered = PrefilterBloom(*tex);
+                            static uint32_t logs = 0;
+                            if (bloomFiltered && logs++ < 4)
+                                LOG_INFO("renderer: streak prefilter frame={} source={}x{} filtered={}x{}", frame,
+                                    tex->width, tex->height, bloomFiltered->width, bloomFiltered->height);
+                        }
                         // The same resolved version feeds the verified tone-map shader.
                         // Rewrites, address reuse, other consumers, and other frames do not match.
                         if (hdrTemporalOutput && s == ps && slot == 0 && declared == 1 && dimension == 1 &&
@@ -11304,6 +11329,7 @@ void main()
                         if (s == ps && !alphaBridgeFetches.empty() &&
                             alphaBridgeFetches.back().slot == slot && alphaBridgeFetches.back().bank == bank) {
                             alphaBridgeFetches.back().substitution = temporalDisplay ? "temporal_display" : aoColor ? "ambient_occlusion" :
+                                streakInput && bloomFiltered ? "streak_prefilter" :
                                 bloomFiltered ? "bloom_prefilter" : hdrBinding ? "hdr_temporal" : "none";
                             alphaBridgeFetches.back().samplerKey = samplerKey;
                             alphaBridgeFetches.back().prefilterOutput =
@@ -11322,8 +11348,8 @@ void main()
                                     (temporalDisplayFromHistory ? binding::TextureKind::TemporalDisplay : binding::TextureKind::SpatialAA) :
                                     binding::TextureKind::Unknown;
                                 if (bloomFiltered && !temporalDisplay) {
-                                    selectedBinding->hostExtent = {1280, 720};
-                                    selectedBinding->parentExtent = {1280, 720};
+                                    selectedBinding->hostExtent = {bloomFiltered->width, bloomFiltered->height};
+                                    selectedBinding->parentExtent = {bloomFiltered->width, bloomFiltered->height};
                                     selectedBinding->resolveFrameAge = -1;
                                     selectedBinding->resolveGap = -1;
                                 }
@@ -11347,17 +11373,20 @@ void main()
                     fsr_alpha::FetchCandidate candidate{};
                     const char* reason = "no_resolved_parent";
                     if (!unchanged) reason = "bound_image_substituted";
+                    const bool streak = std::strcmp(substitution, "streak_prefilter") == 0;
                     if (request.destinationAllocation && request.writeOrdinal &&
                          (unchanged || (fsrAlphaPostprocess && request.slot == 0 && request.bank == 0 &&
                              request.prefilterSourceIsReturnedColor &&
                              bound == request.prefilterOutput &&
-                             std::strcmp(substitution, "bloom_prefilter") == 0))) {
+                             (streak || std::strcmp(substitution, "bloom_prefilter") == 0)))) {
                         candidate = fsrAlphaBridge->RecordFetchView(commandList, frame, temporalEpoch,
                             request.address,
                             request.resolveFormat, request.destinationAllocation, request.writeOrdinal,
                             request.returnedColor, request.cropWidth, request.cropHeight,
                             Gpu().fsrAlphaBridgeUses);
-                        if (candidate && !unchanged && request.parentWidth == request.cropWidth &&
+                        // Same coordinates, so the mask can stay at the source's size.
+                        if (candidate && streak) candidate.returnedColor = bound;
+                        else if (candidate && !unchanged && request.parentWidth == request.cropWidth &&
                             request.parentHeight == request.cropHeight &&
                             fsr_alpha::Contains(candidate.version.validRect,
                                 {0, 0, request.cropWidth, request.cropHeight})) {
