@@ -65,7 +65,7 @@ std::optional<std::vector<std::string>> CopyRecord(const std::vector<std::filesy
         if (ec) return {};
         auto path = Utf8(source);
         if (path.find_first_of("\r\n") != std::string::npos) return {};
-        lines.push_back(std::to_string(size) + ' ' + std::to_string(time.time_since_epoch().count()) + ' ' + path);
+        lines.push_back(std::to_string(size) + ' ' + std::to_string(static_cast<long long>(time.time_since_epoch().count())) + ' ' + path);
     }
     std::sort(lines.begin(), lines.end());
     return lines;
