@@ -17,6 +17,7 @@
 #include "soft_reset.h"
 #include <patches/mod_hot_reload.h>
 #include <patches/battle_intro_gate.h>
+#include <patches/scripted_walk.h>
 #include <discord/game_state.h>
 #include <companion/companion.h>
 
@@ -533,6 +534,7 @@ PPC_FUNC(sub_82290B60)
     {
         debug_menu::UpdateMapInfo(base); debug_menu::PartySwitchTick(base); Tick(ctx, base); MapJumpTick(ctx, base); debug_menu::PollSceneLoads(base); debug_menu::battle_tour::Poll(base);
         battle_intro_skip::EngineTick(base);
+        scripted_walk::EngineTick(ctx, base);
         gpu::cinematic_bars::UpdatePause(base);
         discord_rpc::Tick(base);
         companion::Tick(base);
