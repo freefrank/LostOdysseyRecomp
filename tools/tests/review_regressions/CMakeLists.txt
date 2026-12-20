@@ -44,6 +44,7 @@ lo_review_test(LoDebugOverlayTest debug_overlay_test.cpp "${LO_RUNTIME}/debug/me
 lo_review_test(LoDebugMenuInteractionTest debug_menu_interaction_test.cpp "${LO_RUNTIME}/debug/menu_overlay.cpp")
 lo_review_test(LoSoftResetTest soft_reset_test.cpp)
 lo_review_test(LoAudioCallbackTest audio_callback_test.cpp)
+lo_review_test(LoCutsceneSyncTest cutscene_sync_test.cpp)
 lo_review_test(LoFramePacerTest frame_pacer_test.cpp)
 lo_review_test(LoPresentationProgressTest presentation_progress_test.cpp)
 lo_review_test(LoLoadingStateTest loading_state_test.cpp)

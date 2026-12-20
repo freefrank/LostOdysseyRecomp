@@ -23,6 +23,7 @@ namespace apu
         std::atomic<bool> g_resetFastForwardAudio{ false };
         std::array<float, XAUDIO_NUM_CHANNELS> g_lastAudioSamples{};
         std::atomic<uint32_t> g_framesSubmitted{ 0 };
+        std::atomic<uint64_t> g_guestFrames{ 0 };
         os::GuestCodeThread g_thread; // runs the guest audio callback
         std::atomic<bool> g_running{ false };
         // A live output change closes the device while guest threads may
@@ -401,9 +402,15 @@ namespace apu
 
     static void EmitFrame(const uint32_t* words);
 
+    double GuestSeconds()
+    {
+        return double(g_guestFrames.load(std::memory_order_relaxed) * XAUDIO_NUM_SAMPLES) / XAUDIO_SAMPLES_HZ;
+    }
+
     void SubmitFrame(const void* samples)
     {
         if (!samples) return;
+        g_guestFrames.fetch_add(1, std::memory_order_relaxed);
         const auto* words = static_cast<const uint32_t*>(samples);
         const uint32_t rate = g_guestFramesPerOutput.load(std::memory_order_relaxed);
         if (rate > 1 || g_fastForwardAudio.Active())

@@ -52,5 +52,8 @@ namespace apu
     // When called from that callback itself, it disables subsequent calls.
     void UnregisterClient();
     void SubmitFrame(const void* samples);
+    // Seconds of sound the game has produced so far. Stalls leave it behind
+    // the game's clock; fast-forward speeds up both.
+    double GuestSeconds();
     void SetPaused(bool paused);
 }
