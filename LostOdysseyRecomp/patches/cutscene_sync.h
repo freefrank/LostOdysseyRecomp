@@ -6,9 +6,11 @@
 // Decision only; the hook lives in cutscene_sync.cpp.
 namespace cutscene_sync
 {
-// The scenes are timed in 29.97 fps video frames, but the game steps them as
-// 30 fps frames in real time: the picture gains 0.1 % on the voice, 0.28 s by
-// the end of a 278 s scene.
+// Stepped in real time, the picture gains on the voice. The subtitle keys of 103
+// scenes run 0.10 % ahead of the English voice (other languages 0.11-0.15 %),
+// the ratio of 30 to 29.97 fps: 0.28 s by the end of a 278 s scene. A console's
+// own clock differs again: its kernel reports 50 MHz for a 49.875 MHz time
+// base, so games there run 0.25 % slow. This follows the voice, not that clock.
 constexpr double PictureRate = 1 / 1.001;
 
 // Sound lost to a stall is played late, not skipped, so the rest of the scene
@@ -18,6 +20,9 @@ constexpr double CatchUpRate = 0.9;
 constexpr double LateSeconds = 0.05;   // more than the audio driver's jitter
 constexpr double InTimeSeconds = 0.025;
 constexpr double NewSceneGap = 5.0;
+// Longest lag to make up, 20 s at the slower rate. Fast-forward on a slow CPU
+// can leave the sound much further behind.
+constexpr double MaxLate = 2.0;
 
 class Clock
 {
@@ -35,7 +40,7 @@ public:
             waiting_ = false;
             return PictureRate;
         }
-        late_ = std::max(0.0, late_ + passed - played - (waiting_ ? passed * (1 - CatchUpRate) : 0));
+        late_ = std::clamp(late_ + passed - played - (waiting_ ? passed * (1 - CatchUpRate) : 0), 0.0, MaxLate);
         waiting_ = late_ > (waiting_ ? InTimeSeconds : LateSeconds);
         return waiting_ ? PictureRate * CatchUpRate : PictureRate;
     }

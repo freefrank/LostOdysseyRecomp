@@ -30,7 +30,7 @@ double Play(double length, double stallAt, double stall, double pauseAt, double 
 int main()
 {
     const double steady = Play(278, 0, 0, 0, 0);
-    Expect(std::abs(steady) < 0.005, "an undisturbed scene follows the 29.97 fps timing", steady);
+    Expect(std::abs(steady) < 0.005, "an undisturbed scene keeps the voice's rate", steady);
     const double stalled = Play(278, 110, 0.37, 0, 0);
     Expect(std::abs(stalled) < 0.04, "the picture waits for sound lost to a stall", stalled);
     const double paused = Play(278, 0, 0, 60, 3);
@@ -39,7 +39,9 @@ int main()
     clock.Rate(0, 0, 1);
     clock.Rate(1, 0, 2);
     Expect(clock.Late() > 0.9, "a long stall counts in full", clock.Late());
-    clock.Rate(2, 1, 0);
+    clock.Rate(5, 0, 6);
+    Expect(clock.Late() <= cutscene_sync::MaxLate, "the lag to make up is bounded", clock.Late());
+    clock.Rate(6, 1, 0);
     Expect(clock.Late() == 0, "a new scene starts in time", clock.Late());
     if (!failures) std::puts("cutscene sync: ok");
     return failures != 0;
