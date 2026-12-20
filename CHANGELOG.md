@@ -14,6 +14,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - The importer finds your discs even when they sit in or next to a folder with many other files (#747).
 - The glow around bright lights is smooth again at internal resolutions above 720p, instead of breaking into a grid of dots (#773).
 - Ambient occlusion no longer shows through spell effects and fog, which turned characters white or left their outline in the glow (#740).
+- Fixed the controls staying locked in High Town after the guard at the gate stops you, with the character walking against the closed gate (#785). Saves already stuck there work again.
 
 ### 简体中文
 
@@ -23,6 +24,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - 光盘文件所在的文件夹里还有大量其他文件时，导入程序也能找到光盘（#747）。
 - 内部分辨率高于 720p 时，强光周围的光晕恢复平滑，不再散成一格一格的光点（#773）。
 - 环境光遮蔽不再透过法术特效和雾气显现，角色不会再发白或在光效中露出轮廓（#740）。
+- 修复在富人区被门卫拦下后操作一直锁住、角色对着关闭的大门原地走的问题（#785）。已经卡在那里的存档也能继续玩。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
