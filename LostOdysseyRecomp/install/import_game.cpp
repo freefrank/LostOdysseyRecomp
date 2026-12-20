@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <exception>
 #include <fstream>
 #include <functional>
@@ -676,7 +677,9 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
         bool insideDisc = false;
     };
 
-    std::vector<Task> pending;
+    // Nearest folders first, so a disc is found before unrelated deeper
+    // folders use up the entry limit.
+    std::deque<Task> pending;
     for (const auto& p : paths)
     {
         std::error_code ec;
@@ -689,12 +692,13 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
     std::vector<std::pair<std::filesystem::path, std::string>> rejected;
 
     size_t entriesCount = 0;
+    bool skippedFolders = false;
 
     while (!pending.empty())
     {
         cancelCheck();
-        auto task = pending.back();
-        pending.pop_back();
+        auto task = pending.front();
+        pending.pop_front();
 
         std::string key = ToLower(task.path.generic_string());
         if (seen.count(key)) continue;
@@ -722,10 +726,6 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
                 std::sort(children.begin(), children.end(), [](const auto& a, const auto& b) {
                     return ToLower(a.filename().string()) < ToLower(b.filename().string());
                 });
-
-                entriesCount += children.size();
-                if (entriesCount > MAX_DISCOVERY_ENTRIES)
-                    throw Error("Too many source entries; select a closer folder");
 
                 bool hasDefaultXex = false;
                 bool hasData0000 = false;
@@ -757,10 +757,13 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
 
                 if (task.depth < MAX_DISCOVERY_DEPTH)
                 {
-                    for (auto it = children.rbegin(); it != children.rend(); ++it)
-                    {
-                        pending.push_back({*it, task.depth + 1, false, task.insideDisc});
-                    }
+                    // A folder that does not fit is skipped, except its disc images.
+                    const bool fits = entriesCount + children.size() <= MAX_DISCOVERY_ENTRIES;
+                    if (fits) entriesCount += children.size();
+                    else skippedFolders = true;
+                    for (const auto& child : children)
+                        if (fits || ToLower(child.extension().string()) == ".iso")
+                            pending.push_back({child, task.depth + 1, false, task.insideDisc});
                 }
             }
             else if (std::filesystem::is_regular_file(task.path, ec))
@@ -875,6 +878,9 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
         if (discs.size() + packages.size() > MAX_CANDIDATES)
             throw Error("Too many content candidates; select a closer folder");
     }
+
+    if (skippedFolders && discs.empty() && packages.empty())
+        throw Error("Too many source entries; select a closer folder");
 
     DiscoveredSources result;
     for (const auto& [p, k] : discs)
