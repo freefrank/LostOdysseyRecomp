@@ -4,7 +4,7 @@
 #include <memory>
 #include <string>
 
-namespace plume { struct RenderDevice; struct RenderCommandList; struct RenderTexture; }
+namespace plume { struct RenderDevice; struct RenderCommandList; struct RenderTexture; struct RenderFramebuffer; enum class RenderFormat; }
 namespace gpu::ao {
 enum class Mode : uint32_t { Off, Ssao, Gtao };
 enum class Debug : uint32_t { None, Visibility, Normals, Depth };
@@ -42,6 +42,11 @@ public:
     // projection/invalid inputs return an empty result without recording draws.
     // No history, jitter generation, readback, queue submit, or GPU wait.
     Output Record(plume::RenderCommandList*, const Inputs&);
+    // Multiplies AO onto a linear scene image in place, RGB only, instead of
+    // composing a copy. The target is COLOR_WRITE, at least width x height, and
+    // not one of the inputs; its framebuffer stays bound. color/hdrColor/debug
+    // are ignored. Null if nothing was recorded, else the Output::lifetime lease.
+    std::shared_ptr<void> Modulate(plume::RenderCommandList*, const Inputs&, plume::RenderFramebuffer*, plume::RenderFormat);
     uint64_t RecordedSerial() const;
     // Call only after the submission using this serial (and earlier ones) ends.
     void ReleaseCompletedThrough(uint64_t);

@@ -13,6 +13,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Linux (RecompLauncher): settings, saves and mods now live in the launcher's data folder, so its backups and cloud saves include your saves. Saves, profile and settings from an earlier version are copied there on first start; move mods over yourself. Setup no longer starts over after each update (#804).
 - The importer finds your discs even when they sit in or next to a folder with many other files (#747).
 - The glow around bright lights is smooth again at internal resolutions above 720p, instead of breaking into a grid of dots (#773).
+- Ambient occlusion no longer shows through spell effects and fog, which turned characters white or left their outline in the glow (#740).
 
 ### 简体中文
 
@@ -21,6 +22,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Linux（RecompLauncher）：设置、存档和模组现在放在启动器的数据文件夹中，启动器的备份和云存档会包含存档。旧版本的存档、档案和设置会在首次启动时复制过去；模组请自行移动。更新后不再需要重新导入（#804）。
 - 光盘文件所在的文件夹里还有大量其他文件时，导入程序也能找到光盘（#747）。
 - 内部分辨率高于 720p 时，强光周围的光晕恢复平滑，不再散成一格一格的光点（#773）。
+- 环境光遮蔽不再透过法术特效和雾气显现，角色不会再发白或在光效中露出轮廓（#740）。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
