@@ -4,6 +4,54 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 
 按新到旧记录简短更新，日期采用 UTC。技术验证见[开发状态](docs/STATUS.md)，后续计划见[路线图](docs/ROADMAP.zh-CN.md)。
 
+## Unreleased
+
+### English
+
+- Fixed random freezes where the picture stopped while the sound kept playing (#796).
+- Started from RecompLauncher, the game no longer updates itself; the launcher does that (#805).
+- Linux (RecompLauncher): settings, saves and mods now live in the launcher's data folder, so its backups and cloud saves include your saves. Saves, profile and settings from an earlier version are copied there on first start; move mods over yourself. Setup no longer starts over after each update (#804).
+- The importer finds your discs even when they sit in or next to a folder with many other files (#747).
+- The glow around bright lights is smooth again at internal resolutions above 720p, instead of breaking into a grid of dots (#773).
+- Ambient occlusion no longer shows through spell effects and fog, which turned characters white or left their outline in the glow (#740).
+- Fixed the controls staying locked in High Town after the guard at the gate stops you, with the character walking against the closed gate (#785). Saves already stuck there work again.
+- Settings → DLSS model now also offers K, an older and much lighter model for RTX 20 and 30 cards (#807).
+
+### 简体中文
+
+- 修复画面随机卡住、声音仍继续播放的问题（#796）。
+- 从 RecompLauncher 启动时，游戏不再自行更新，改由启动器负责（#805）。
+- Linux（RecompLauncher）：设置、存档和模组现在放在启动器的数据文件夹中，启动器的备份和云存档会包含存档。旧版本的存档、档案和设置会在首次启动时复制过去；模组请自行移动。更新后不再需要重新导入（#804）。
+- 光盘文件所在的文件夹里还有大量其他文件时，导入程序也能找到光盘（#747）。
+- 内部分辨率高于 720p 时，强光周围的光晕恢复平滑，不再散成一格一格的光点（#773）。
+- 环境光遮蔽不再透过法术特效和雾气显现，角色不会再发白或在光效中露出轮廓（#740）。
+- 修复在富人区被门卫拦下后操作一直锁住、角色对着关闭的大门原地走的问题（#785）。已经卡在那里的存档也能继续玩。
+- 设置 → DLSS 模型新增 K：较旧但轻得多，适合 RTX 20/30 系显卡（#807）。
+
+## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
+
+### English
+
+- Debug Menu → Cheats → Battle → Skip battle animation skips the intro of random battles on a cancel press, or always (Off by default) (#768).
+- With a texture pack, old textures are now released before video memory fills up, so long sessions no longer slow down as you visit more maps (#759).
+- Changing internal or shadow resolution in Settings during play no longer loses parts of the paused scene (#726).
+- Fixed a recompiled game routine that could return a wrong comparison result (#738).
+- The Settings quit prompt now says Yes quits the game, and the Chinese quit option no longer shows a missing character (#788, #789).
+- Works with RecompLauncher: set up from your own discs and change graphics settings without editing a file (#761). Its setup asks for each disc and DLC file on its own (#797).
+- Pressing a key that isn't bound to the game, such as a screenshot key or Alt+Tab, no longer switches the button prompts to the keyboard (#791).
+- Android: on dual-screen handhelds such as the AYN Thor, the second screen can show the party, a map radar, the bag and touch buttons (CTRL → Second-screen panel, off by default) (#771).
+
+### 简体中文
+
+- 调试菜单 → 辅助 / 修改 → 战斗 → “跳过战斗动画”可在按下取消键时或总是跳过随机战斗的开场（默认关闭）（#768）。
+- 使用贴图包时，旧贴图会在显存占满前释放，长时间游玩、走过更多地图后不再变卡（#759）。
+- 游戏中在设置里修改内部分辨率或阴影分辨率时，暂停画面不再丢失部分内容（#726）。
+- 修复一处重编译游戏函数可能返回错误比较结果的问题（#738）。
+- 设置中退出确认的“是”现在明确为退出游戏；中文退出选项不再显示缺字（#788、#789）。
+- 支持 RecompLauncher：用自己的光盘完成设置，无需编辑文件即可调整画质（#761）。设置时逐张选择各光盘与 DLC 文件（#797）。
+- 按下未绑定到游戏的按键（如截图键、Alt+Tab）时，按键提示不再切换为键盘图标（#791）。
+- Android：在 AYN Thor 等双屏掌机上，副屏可显示队伍、地图雷达、背包和触摸按键（CTRL → 副屏面板，默认关闭）（#771）。
+
 ## [v1.1.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.1.0) — 2026-10-26
 
 ### English

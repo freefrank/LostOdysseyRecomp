@@ -163,6 +163,11 @@ float4 composite(float4 pos:SV_Position):SV_Target0 {
     const bool surface=filteredVisibility(pos,p,n,ao);
     return applyVisibility(sceneColor.Load(int3(int2(pos.xy),0)),surface,p,n,ao);
 }
+// Factor multiplied onto the scene while it is still linear light.
+float4 modulate(float4 pos:SV_Position):SV_Target0 {
+    float3 p,n; float ao;
+    return filteredVisibility(pos,p,n,ao) ? lerp(1,ao,strength) : 1;
+}
 // The RGBA8 scene and its HDR companion share one filtered visibility.
 struct CompositePair { float4 color:SV_Target0; float4 hdr:SV_Target1; };
 CompositePair compositePair(float4 pos:SV_Position) {

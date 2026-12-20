@@ -5,6 +5,8 @@ on:
     branches: ['**']
   # pull_request_target so fork PRs also get the bot token; the job only reads the event
   # payload and checks out the base branch, never the PR's code.
+  # GitHub blocks this event on public repos by default. The repo's Actions policy
+  # "Discord notifications" allows it for this file; renaming the file breaks that.
   pull_request_target:
     types: [opened, reopened, closed]
   release:

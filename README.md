@@ -52,6 +52,7 @@ Download the package for your platform from the [latest release](https://github.
 | :--- | :--- | :--- |
 | Windows x64 | `LostOdysseyRecomp-windows-x64-<version>.zip` | Extract the whole ZIP to a writable folder and run `LostOdysseyRecomp.exe`. Needs a CPU with AVX. |
 | Linux x64 | `LostOdysseyRecomp-linux-x64-<version>.AppImage` | Make it executable with `chmod +x`, then run it. |
+| Linux x64, RecompLauncher | `LostOdysseyRecomp-linux-x64-<version>.tar.gz` | AppImage with a Linux launcher profile; select this package in the launcher. |
 | Linux x64 | `LostOdysseyRecomp-linux-x64-<version>.flatpak` | Install the Freedesktop 26.08 runtime, then the bundle ([commands](docs/INSTALLING.md#flatpak)). |
 | macOS arm64 | `LostOdysseyRecomp-macos-arm64-<version>.dmg` | Drag `LostOdysseyRecomp.app` to Applications. Needs an Apple Silicon Mac with macOS 15 or later. |
 | Android arm64 | `LostOdysseyRecomp-android-arm64-<version>.apk` | Install the APK and open it once. Needs a 64-bit Android 8.0+ device with Vulkan. |
@@ -64,6 +65,8 @@ On Steam Deck, use **Settings → System → Add to Steam** with either Linux pa
 
 Disc 1 is required to start. Use one supported four-disc set (Asian multilingual or USA/Europe) and don't mix editions; the [installation guide](docs/INSTALLING.md) shows how to check yours.
 
+Works with [RecompLauncher](https://recomplauncher.com/): set up from your own discs and change graphics settings without editing a file. See [details](docs/RECOMPLAUNCHER.md).
+
 ### macOS
 
 The app is not notarized, so macOS blocks the first launch: try to open it once, then choose **Open Anyway** in **System Settings → Privacy & Security**. To update, replace the app with the new one. [Step-by-step guide](docs/INSTALLING.md#macos).
@@ -74,6 +77,7 @@ The app is not notarized, so macOS blocks the first launch: try to open it once,
 - **Qualcomm devices:** the **GPU driver** page opens before the first start. Download a Turnip driver there.
 - **Mali devices:** the **GPU driver** page also opens first. Download the recommended PanVK driver there; it needs a Mali-G57, G68, G77, G78 or Mali-G610 and newer GPU.
 - **Controls:** the touch controls hide when a controller is connected. **CTRL** sets their size, opacity and layout. **Hide all touch controls** hides them completely; reveal the system bars or use Android Back to show CTRL for 4 seconds.
+- **Second screen:** on dual-screen handhelds such as the AYN Thor, the second screen shows the party, a map radar, the bag and touch buttons. **CTRL → Second-screen panel** turns it on or off ([details](docs/DUAL_SCREEN_COMPANION.md)).
 - **Updates:** a new APK installs over the old one and keeps your saves.
 - **Saves:** **CTRL → Saves and logs** exports saves to a ZIP and imports ZIPs from a PC, Xenia or the RGH save converter. Its **Keep saves in the game folder** option uses `<game folder>/save/` for syncing with a PC; it is off by default and applies at the next app start.
 - **Logs:** **CTRL → Saves and logs → Export logs** saves them to a ZIP for a bug report ([details](docs/INSTALLING.md#android-logs)).
@@ -167,6 +171,7 @@ Press **F1**, or **LB+RB** on a controller (**L1+R1** on PlayStation layouts), t
 | **Inventory** | Set items and materials to 1, 10, 50 or 99, or fill whole categories. Sort the in-game inventory to refresh it. |
 | **Equipment** | Weapon, ring and accessory changes. |
 | **Party** | Party members, rows and field character. |
+| **Battle** | **Skip battle animation**: **Off** (default), **Press to skip** or **Always**. Press to skip: a skip prompt shows as soon as a random battle starts; press the cancel button while it shows to skip the intro. Always: random battles skip the intro with no prompt and no press. Bosses and story battles keep their intro. |
 | **Developer** | The original **EDIT MENU**: enable it, close F1, press **LT+RT**. |
 
 **Menu animations** sets camp menu opening, closing and submenu transitions to **Normal (1×)**, **Fast (2×)** or **Faster (4×)**. The choice is saved; **Normal** is the default. Gameplay and audio keep their usual speed.

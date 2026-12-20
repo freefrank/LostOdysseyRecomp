@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -88,6 +89,27 @@ using Cancelled = std::function<bool()>;
 // Called after all selected slots are published but before old slots are deleted.
 // Throw on path-persistence failure to restore every selected old slot.
 using Commit = std::function<void(const InstallResult&)>;
+
+// The headless setup step's record of a finished build in a game folder. Every
+// import into the folder removes it, since the folder then holds other content.
+inline constexpr std::string_view BuildMarkerName = ".lo-build-version";
+
+// Holds <root>/.import.lock: one import or compaction per game folder at a time.
+// A killed run does not block the next one: Windows deletes the file when the
+// handle closes, and elsewhere the flock ends with the process. Imports this
+// thread runs into the same folder while it is held share it. Throws Error
+// when another run owns the folder.
+class DestinationLock
+{
+public:
+    explicit DestinationLock(const std::filesystem::path& root);
+    DestinationLock(const DestinationLock&) = delete;
+    DestinationLock& operator=(const DestinationLock&) = delete;
+    struct Handle;
+
+private:
+    std::shared_ptr<Handle> handle_;
+};
 
 std::vector<std::filesystem::path> Discover(const std::filesystem::path& path);
 Scan ScanSource(const std::filesystem::path& path, const Cancelled& cancelled = {});

@@ -9,6 +9,7 @@
 #include "frame_pacer.h"
 #include "loading_pacing.h"
 #include "deadline_wait.h"
+#include "d3d12_dred.h"
 #include "register_snapshot.h"
 #include "render_timing.h"
 #include "shader_identity.h"
@@ -784,6 +785,10 @@ namespace gpu
 #endif
                         ::DumpGuestThreadStates();
                     }
+#ifdef LO_GPU_PLUME
+                    // Twice, a second apart: a slow GPU moves on, a hung one does not.
+                    if ((stillFrames == 300 || stillFrames == 360) && swaps > 0 && dumps <= 2) dred::LogDrawProgress();
+#endif
                 }
                 else
                 {

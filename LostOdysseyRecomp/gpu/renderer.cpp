@@ -28,6 +28,7 @@
 #include "sampler_palette.h"
 #include "texture_key.h"
 #include "texture_content.h"
+#include "texture_budget.h"
 #include "guest_writes.h"
 #include "depth_format.h"
 #include "depth_clear_layout.h"
@@ -479,6 +480,7 @@ namespace gpu::renderer
             uint32_t mipAddress = 0, mipBytes = 0; // stored mip chain, if uploaded
             uint64_t guestHash = 0, guestFullHash = 0;
             uint64_t checkedFrame = ~0ull;      // last frame this texture was bound
+            uint64_t cacheBytes = 0;             // uploaded bytes, for the texture budget
             uint64_t nextFullScanFrame = 0;
             uint32_t writeGeneration = 0;        // guest_writes generation at the last look
             uint64_t replacementPending = 0; // fingerprint of a mod replacement still being read
@@ -1034,6 +1036,15 @@ namespace gpu::renderer
             // Changes on every insert into or erase from `textures`; an iterator
             // remembered at an unchanged version is still valid.
             uint64_t texturesVersion = 1;
+            // Uploaded bytes of everything in `textures`, and the limits on them.
+            uint64_t textureCacheBytes = 0;
+            texture_budget::Limits textureBudget; // set at each mod generation (UpdateTextureBudget)
+            uint64_t textureBudgetVideoMemory = 0;
+            const char* textureBudgetLimitMib = nullptr;
+            uint64_t nextTextureBudgetFrame = 0;
+            uint64_t textureBudgetLoggedBytes = 0, textureBudgetLoggedReleased = 0;
+            uint64_t textureBudgetReleased = 0, textureBudgetReleasedBytes = 0;
+            std::vector<texture_budget::Candidate<decltype(textures)::iterator>> textureBudgetScratch;
             struct TextureLookup { TextureKey key{}; decltype(textures)::iterator it{}; uint64_t version = 0; };
             std::array<TextureLookup, 256> textureLookups{};
 
@@ -1520,6 +1531,7 @@ namespace gpu::renderer
             // The game fades the scene with a full-screen colour quad before tone
             // mapping; AO lands on the finished scene copy and would shade the fade
             // colour by the hidden geometry (#237). Fraction of the scene left.
+            uint64_t aoSceneFrame = ~0ull; // Frame whose linear scene already carries AO.
             uint32_t sceneFadeFrame = ~0u;
             float sceneFadeTransmittance = 1;
 #if defined(LO_GPU_PLUME)
@@ -2507,7 +2519,7 @@ namespace gpu::renderer
             uint64_t constantSnapshotVersion[2]{};
             uint64_t constantMmioEpoch[2]{}; // sync period of the last zero-register MMIO check
             uint32_t drawConstants[2][256 * 4]{};
-            bool drawConstantsModified[2]{true, true};
+            uint64_t drawConstantOverrides[2]{UINT64_MAX, UINT64_MAX};
 
             // version: content version when data is the unmodified snapshot,
             // else 0. A matching version skips the compare.
@@ -2772,6 +2784,8 @@ namespace gpu::renderer
                 readback = device->createBuffer(RenderBufferDesc::ReadbackBuffer(kReadbackSize));
                 if (!readback) return InitFailure("readback.create", kReadbackSize);
                 resolveReadback = getenv("LO_RESOLVE_READBACK") != nullptr;
+                textureBudgetVideoMemory = device->getDescription().dedicatedVideoMemory;
+                textureBudgetLimitMib = getenv("LO_TEXTURE_CACHE_LIMIT_MIB");
                 if (const char* sync = getenv("LO_MODS_TEXTURE_SYNC"); sync && *sync && strcmp(sync, "0") != 0)
                     textureReplacementSync = true;
                 if (const char* path = getenv("LO_TEXTURE_FINGERPRINT_LOG"); path && *path && !textureFingerprintLog) {
@@ -2973,7 +2987,7 @@ namespace gpu::renderer
             std::map<uint32_t, std::unique_ptr<RenderPipeline>> blitPipelines;
             bool bloomPrefilterEnabled = true;
             uint32_t bloomPrefilterLogs = 0;
-            std::unique_ptr<RenderShader> bloomPrefilterPs;
+            std::unique_ptr<RenderShader> bloomPrefilterVs, bloomPrefilterPs;
             std::unique_ptr<RenderPipeline> bloomPrefilterPipeline;
 
             // Reinterprets one EDRAM class as another: pack the source value into the
@@ -3045,16 +3059,26 @@ namespace gpu::renderer
                     return;
                 const uint32_t w = dst.ScaleX(std::min(src.guestWidth, dst.guestWidth));
                 const uint32_t h = dst.ScaleY(std::min(src.guestHeight, dst.guestHeight));
-                // A source that still owes one whole colour clear holds one value
-                // everywhere, so the transfer would write one value too: owe that as
-                // a clear of the destination region instead of drawing. The source
-                // keeps its own clear.
+                // A source that still owes one colour clear over every sampled
+                // texel makes the transfer constant: owe that value as a clear of
+                // the destination region instead of drawing. Keep the source clear.
                 if (src.pendingClear.Size() == 1 && src.format == RenderFormat::R16G16B16A16_FLOAT &&
                     dst.format == RenderFormat::R16G16B16A16_FLOAT)
                 {
                     const pending_clear::Op& owed = src.pendingClear.Ops()[0];
+                    // With matching scales the shader loads int2(pos.xy), so its
+                    // source footprint is exactly [0,w) x [0,h). A partial clear
+                    // must contain that footprint in ONE rectangle; do not infer
+                    // coverage from a bounding box, or across different scales.
+                    const bool cleared = owed.Whole() ||
+                        (src.resolutionSize == dst.resolutionSize && w && h &&
+                         w <= src.width && h <= src.height && w <= INT32_MAX && h <= INT32_MAX &&
+                         owed.rects.size() <= 32 &&
+                         std::any_of(owed.rects.begin(), owed.rects.end(), [&](const pending_clear::Rect& r) {
+                             return r.left <= 0 && r.top <= 0 && r.right >= int32_t(w) && r.bottom >= int32_t(h);
+                         }));
                     float value[4];
-                    if (owed.aspects == pending_clear::Color && owed.Whole() &&
+                    if (owed.aspects == pending_clear::Color && cleared &&
                         edram_transfer::ConstantTransfer(owed.color, srcClass, dstClass, value))
                     {
                         std::vector<pending_clear::Rect> rects;
@@ -3133,10 +3157,13 @@ namespace gpu::renderer
                 blitVs = device->createShader(v.bytecode.data(), v.bytecode.size(), "main", renderFormat);
                 blitPs = device->createShader(f.bytecode.data(), f.bytecode.size(), "main", renderFormat);
                 if (bloomPrefilterEnabled || getenv("LO_TAA_DIAGNOSTIC_REQUEST")) {
+                    auto bloomVertex = xenos::CompileCachedHlsl(bloom_prefilter::VertexShader, "main", "vs_6_0", binaryFormat);
                     auto bloom = xenos::CompileCachedHlsl(bloom_prefilter::PixelShader, "main", "ps_6_0", binaryFormat);
-                    if (bloom.ok)
+                    if (bloomVertex.ok && bloom.ok) {
+                        bloomPrefilterVs = device->createShader(bloomVertex.bytecode.data(), bloomVertex.bytecode.size(), "main", renderFormat);
                         bloomPrefilterPs = device->createShader(bloom.bytecode.data(), bloom.bytecode.size(), "main", renderFormat);
-                    else LOG_WARNING("renderer: bloom prefilter compilation failed: {}", bloom.errors);
+                    }
+                    else LOG_WARNING("renderer: bloom prefilter compilation failed: {}{}", bloomVertex.errors, bloom.errors);
                 }
             }
 
@@ -4124,13 +4151,14 @@ namespace gpu::renderer
 
 #endif
 
+            // Averages src down to its guest size.
             HostTexture* PrefilterBloom(HostTexture& src, RenderTexture* hdrSource = nullptr)
             {
-                if (!bloomPrefilterPs || !blitVs) return nullptr;
+                if (!bloomPrefilterPs || !bloomPrefilterVs) return nullptr;
                 if (!bloomPrefilterPipeline) {
                     RenderGraphicsPipelineDesc desc;
                     desc.pipelineLayout = pipelineLayout.get();
-                    desc.vertexShader = blitVs.get();
+                    desc.vertexShader = bloomPrefilterVs.get();
                     desc.pixelShader = bloomPrefilterPs.get();
                     desc.depthEnabled = false;
                     desc.depthWriteEnabled = false;
@@ -4147,24 +4175,29 @@ namespace gpu::renderer
                 }
                 if (!Begin()) return nullptr;
                 auto& slot = Gpu();
-                if (slot.bloomPrefilterUsed == slot.bloomPrefilterTextures.size()) {
+                const uint32_t width = src.guestWidth, height = src.guestHeight;
+                auto free = std::find_if(slot.bloomPrefilterTextures.begin() + slot.bloomPrefilterUsed,
+                    slot.bloomPrefilterTextures.end(), [&](const auto& t) { return t->width == width && t->height == height; });
+                if (free == slot.bloomPrefilterTextures.end()) {
                     auto dst = std::make_unique<HostTexture>();
-                    dst->width = dst->guestWidth = 1280;
-                    dst->height = dst->guestHeight = 720;
+                    dst->width = dst->guestWidth = width;
+                    dst->height = dst->guestHeight = height;
                     dst->format = RenderFormat::R16G16B16A16_FLOAT;
-                    dst->texture = device->createTexture(RenderTextureDesc::Texture2D(1280, 720, 1,
+                    dst->texture = device->createTexture(RenderTextureDesc::Texture2D(width, height, 1,
                         dst->format, RenderTextureFlag::RENDER_TARGET));
                     if (!dst->texture) return nullptr;
                     slot.bloomPrefilterTextures.push_back(std::move(dst));
+                    free = slot.bloomPrefilterTextures.end() - 1;
                 }
+                std::iter_swap(free, slot.bloomPrefilterTextures.begin() + slot.bloomPrefilterUsed);
                 HostTexture& dst = *slot.bloomPrefilterTextures[slot.bloomPrefilterUsed++];
                 Transition(src, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
                 Transition(dst, RenderTextureLayout::COLOR_WRITE, RenderBarrierStage::GRAPHICS);
                 auto* set = AcquireSet(1); // Does not submit or change GPU slots.
                 set->setTexture(0, hdrSource ? hdrSource : src.texture.get(), RenderTextureLayout::SHADER_READ);
                 BindTargets(&dst, nullptr);
-                RenderViewport viewport(0.0f, 0.0f, 1280.0f, 720.0f);
-                RenderRect scissor{0, 0, 1280, 720};
+                RenderViewport viewport(0.0f, 0.0f, float(width), float(height));
+                RenderRect scissor{0, 0, int32_t(width), int32_t(height)};
                 commandList->setViewports(&viewport, 1);
                 commandList->setScissors(&scissor, 1);
                 commandList->setPipeline(bloomPrefilterPipeline.get());
@@ -5545,6 +5578,63 @@ void main()
                 if (color && !color->pendingClear.Empty()) ReplayPendingClears(*color);
                 if (depth && !depth->pendingClear.Empty()) ReplayPendingClears(*depth);
                 return framebuffer;
+            }
+
+            // The frame's scene depth resolve, if AO can use it for a width x height view.
+            ResolvedSurface* AoSceneDepth(uint32_t width, uint32_t height)
+            {
+                const auto& observed = temporalScene.Depth();
+                auto found = resolved.find(observed.address);
+                if (!observed.ordinal || !observed.fullExtent || found == resolved.end()) return nullptr;
+                // SceneObservation stores a resolve format, including kDepthResolveTag;
+                // FindResolved expects a guest fetch format and cannot use this identity.
+                for (auto& candidate : found->second)
+                    if (candidate.destFormat == observed.format)
+                        return candidate.tex && candidate.frame == frame && candidate.writeOrdinal == observed.ordinal &&
+                            candidate.tex->format == RenderFormat::R32_FLOAT &&
+                            candidate.tex->width == width && candidate.tex->height == height ? &candidate : nullptr;
+                return nullptr;
+            }
+
+            // Puts AO on the lit opaque scene while it is still linear. Called just
+            // before the first thing drawn over that scene, so fog and effects keep
+            // their own colour; composing later printed the geometry onto them (#740).
+            // Scenes that never get here take AO at the scene copy.
+            void ApplySceneAo(HostTexture& color, const char* where)
+            {
+                static const bool debugView = std::getenv("LO_AO_DEBUG") != nullptr; // Shown by the scene copy.
+                if (!aoActive || debugView || aoSceneFrame == frame || temporalScene.Frame() != frame || !temporalScene.Draws() ||
+                    temporalScene.Reason() != temporal::SceneObservation::Rejection::None ||
+                    color.format != RenderFormat::R16G16B16A16_FLOAT) return;
+                const auto& anchor = temporalScene.Anchor();
+                const uint32_t width = uint32_t(anchor.viewport.width), height = uint32_t(anchor.viewport.height);
+                auto* depth = color.width >= width && color.height >= height ? AoSceneDepth(width, height) : nullptr;
+                if (!depth) return;
+                temporal::Matrix vp{};
+                for (uint32_t i = 0; i < 16; ++i) vp[i] = std::bit_cast<float>(anchor.vpBits[i]);
+                const auto camera = temporal::Camera::Create(vp, anchor.viewport);
+                if (!camera) return;
+                ao::Inputs inputs;
+                inputs.depth = depth->tex->texture.get();
+                inputs.camera = &*camera; inputs.width = width; inputs.height = height;
+                inputs.mode = static_cast<ao::Mode>(aoMode);
+                if (actualRasterJitterCaptured) { inputs.jitterX = actualRasterJitter.pixelX; inputs.jitterY = actualRasterJitter.pixelY; }
+                Transition(*depth->tex, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
+                Transition(color, RenderTextureLayout::COLOR_WRITE, RenderBarrierStage::GRAPHICS);
+                auto lease = ambientOcclusion->Modulate(commandList, inputs, BindTargets(&color, nullptr), color.format);
+                if (!lease) {
+                    static uint32_t failures = 0;
+                    if (failures++ < 8) LOG_WARNING("renderer: scene AO skipped: {}", ambientOcclusion->LastError());
+                    return;
+                }
+                aoSceneFrame = frame;
+                Gpu().aoUses.push_back(std::move(lease));
+                consecutiveResolveCopies.Invalidate();
+#if defined(LO_GPU_PLUME)
+                HandleFsrAlphaRgbWriter(color, "ambient_occlusion");
+#endif
+                static uint32_t logs = 0;
+                if (logs++ < 4) LOG_INFO("renderer: scene AO mode={} frame={} size={}x{} before={}", aoMode, frame, width, height, where);
             }
 
             // ---- samplers ---------------------------------------------------------
@@ -7721,8 +7811,18 @@ void main()
                     framebuffers.clear();
                     lastFramebuffer = nullptr;
                     renderTargets.clear();
-                    resolved.clear();
-                    resolvedBases.reset();
+                    // Resolves stand in for guest memory: the GPU-only path
+                    // never writes their pixels back to RAM. A paused scene
+                    // can keep sampling them after a settings change, before
+                    // the guest resolves again (including k_24_8_FLOAT depth).
+                    // Keep those pixels and their original scale; the next
+                    // resolve replaces an allocation when its size changes.
+                    // Only the old frame-plan/FG lineage becomes invalid.
+                    for (auto& [base, surfaces] : resolved)
+                        for (auto& surface : surfaces) {
+                            InvalidateFgResolve(surface);
+                            surface.sourcePlanValid = false;
+                        }
                     tileOwner.clear();
                     if (temporalHistory) temporalHistory->Reset();
                     temporalScene.Reset(frame);
@@ -8200,6 +8300,7 @@ void main()
                         LOG_INFO("[mods] texture replacements: the mod list changed; replaceable textures are made again");
                     }
                     textureModsGeneration = generation;
+                    UpdateTextureBudget();
                 }
                 const auto now = std::chrono::steady_clock::now();
                 auto& cost = replacementCost;
@@ -8223,6 +8324,20 @@ void main()
                         ReadyReplacement{std::move(*read.data), read.format, read.width, read.height, frame});
                 }
                 std::erase_if(replacementsReady, [&](const auto& entry) { return frame - entry.second.frame > kReplacementReadyFrames; });
+            }
+
+            // The default budget follows the loaded texture replacements
+            // (texture_budget::LimitsFor), so a mod list saved in game turns it on or off.
+            void UpdateTextureBudget()
+            {
+                const auto limits = texture_budget::LimitsFor(textureBudgetVideoMemory, textureBudgetLimitMib,
+                    modding::HasTextureReplacements());
+                if (limits.hardBytes == textureBudget.hardBytes && limits.softBytes == textureBudget.softBytes) return;
+                textureBudget = limits;
+                if (limits.hardBytes)
+                    LOG_NOTICE("renderer: texture budget soft {} MiB, hard {} MiB", limits.softBytes >> 20, limits.hardBytes >> 20);
+                else
+                    LOG_NOTICE("renderer: texture budget off");
             }
 
             enum class ReplacementUpload { Uploaded, Skipped, Failed };
@@ -8311,6 +8426,7 @@ void main()
                             memcpy(dst, src, size_t(w) * 4);
                     }
                     texBytes += size_t(rowPitch) * rows;
+                    tex.cacheBytes += size_t(rowPitch) * rows;
                     Transition(tex, RenderTextureLayout::COPY_DEST, RenderBarrierStage::COPY);
                     // The footprint row width is in texels: blocks per pitch times the block width.
                     commandList->copyTextureRegion(RenderTextureCopyLocation::Subresource(tex.texture.get(), level, 0),
@@ -8614,6 +8730,7 @@ void main()
                         return SelectControllerAtlas(cached, bindingInfo);
                     }
                     if (!replacementArrived) textureReuploads++;
+                    textureCacheBytes -= it->second->cacheBytes;
                     Gpu().retiredTextures.push_back(std::move(it->second));
                     textures.erase(it);
                     ++texturesVersion;
@@ -8822,6 +8939,7 @@ void main()
                         if (uploaded == ReplacementUpload::Uploaded)
                         {
                             HostTexture* result = tex.get();
+                            textureCacheBytes += tex->cacheBytes;
                             textures.emplace(key, std::move(tex));
                             ++texturesVersion;
                             return SelectControllerAtlas(result, bindingInfo);
@@ -8880,6 +8998,7 @@ void main()
                 if (dred::Enabled()) tex->texture->setName(fmt::format("guest {:08x}", tex->guestAddress));
 
                 texBytes += upload.size();
+                tex->cacheBytes = upload.size();
                 const size_t keepFree = upload.size() + kUploadHeadroom <= kUploadRingSize ? kUploadHeadroom : 0;
                 uint64_t offset = Upload(upload.data(), upload.size(), 512, keepFree);
                 if (offset == UINT64_MAX)
@@ -8898,9 +9017,46 @@ void main()
                 Transition(*tex, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
 
                 HostTexture* result = tex.get();
+                textureCacheBytes += tex->cacheBytes;
                 textures.emplace(key, std::move(tex));
                 ++texturesVersion;
                 return SelectControllerAtlas(result, bindingInfo);
+            }
+
+            // Frame end: gives back video memory held by textures no draw has used
+            // for a while (texture_budget.h). A texture that returns is made again
+            // from guest memory, and a mod payload is read again in the background
+            // while the original shows. A controller atlas keeps its children.
+            void EnforceTextureBudget()
+            {
+                const uint64_t logStep = 256ull << 20;
+                const uint64_t logDelta = textureCacheBytes > textureBudgetLoggedBytes
+                    ? textureCacheBytes - textureBudgetLoggedBytes : textureBudgetLoggedBytes - textureCacheBytes;
+                if (logDelta >= logStep || textureBudgetReleasedBytes - textureBudgetLoggedReleased >= logStep) {
+                    textureBudgetLoggedBytes = textureCacheBytes;
+                    textureBudgetLoggedReleased = textureBudgetReleasedBytes;
+                    LOG_NOTICE("renderer: texture cache {} MiB in {} textures, {} released so far ({} MiB)",
+                        textureCacheBytes >> 20, textures.size(), textureBudgetReleased, textureBudgetReleasedBytes >> 20);
+                }
+                if (!textureBudget.hardBytes || textureCacheBytes <= textureBudget.softBytes || frame < nextTextureBudgetFrame) return;
+                auto& candidates = textureBudgetScratch;
+                candidates.clear();
+                for (auto it = textures.begin(); it != textures.end(); ++it)
+                    if (!it->second->controllerAtlasRecognized)
+                        candidates.push_back({it, it->second->checkedFrame, it->second->cacheBytes});
+                const size_t count = texture_budget::SelectEvictions(candidates, textureCacheBytes, textureBudget, frame);
+                // A full scan finds nothing again soon when everything is in use.
+                nextTextureBudgetFrame = frame + (count ? 1 : 30);
+                for (size_t i = 0; i < count; ++i) {
+                    auto it = candidates[i].handle;
+                    textureCacheBytes -= it->second->cacheBytes;
+                    textureBudgetReleased++;
+                    textureBudgetReleasedBytes += it->second->cacheBytes;
+                    // Freed after the next fence wait, as in InvalidateRange.
+                    Gpu().retiredTextures.push_back(std::move(it->second));
+                    textures.erase(it);
+                }
+                if (count) ++texturesVersion;
             }
 
             // A depth clear drawn through one pitch reaches the other pitches' views of
@@ -8971,6 +9127,7 @@ void main()
                     {
                         // The command list being recorded may still reference it, so
                         // hand it to the retired list (freed after the next fence wait).
+                        textureCacheBytes -= it->second->cacheBytes;
                         Gpu().retiredTextures.push_back(std::move(it->second));
                         textures.erase(it);
                         ++texturesVersion;
@@ -8983,6 +9140,12 @@ void main()
             }
 
             // ---- pipeline state ---------------------------------------------------------
+            static bool SourceAlphaBlend(uint32_t blend)
+            {
+                const auto alpha = [](uint32_t factor) { return factor == 6 || factor == 7; }; // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+                return alpha(blend & 0x1F) || alpha((blend >> 8) & 0x1F);
+            }
+
             static RenderBlend BlendFactor(uint32_t f)
             {
                 switch (f)
@@ -9826,17 +9989,8 @@ void main()
                             changedBlocks = ~0ull;
                         }
                     }
-                    if (drawConstantsModified[bank]) {
-                        std::memcpy(drawConstants[bank], snapshot.values, sizeof(drawConstants[bank]));
-                        drawConstantsModified[bank] = false;
-                    } else {
-                        // An unmodified copy equals the snapshot outside the changed blocks.
-                        constexpr size_t kBlock = ConstantBankSnapshot::kBlockWords;
-                        for (uint64_t blocks = changedBlocks; blocks; blocks &= blocks - 1) {
-                            const size_t first = size_t(std::countr_zero(blocks)) * kBlock;
-                            std::memcpy(drawConstants[bank] + first, snapshot.values + first, kBlock * sizeof(uint32_t));
-                        }
-                    }
+                    RestoreDrawConstantBlocks(drawConstants[bank], snapshot, changedBlocks | drawConstantOverrides[bank]);
+                    drawConstantOverrides[bank] = 0;
                     constantGeneration[bank] = constantSnapshotVersion[bank];
                 }
                 // Player DoF/bloom settings edit the tone-map draw's constant copy.
@@ -9854,7 +10008,8 @@ void main()
                                 std::bit_cast<float>(psConstants[5 * 4 + component]) * scale);
                     }
                     if (!post.bloom) psConstants[7 * 4] = 0;
-                    if (post.depthOfFieldPercent < 100 || !post.bloom) drawConstantsModified[1] = true;
+                    if (post.depthOfFieldPercent < 100 || !post.bloom)
+                        drawConstantOverrides[1] |= ConstantVectorBlock(5) | ConstantVectorBlock(7);
                 }
                 // Diagnostic selection uses only GPU draw constants, not the CPU
                 // presented-swap counter. Shader/layout recognition is deliberately
@@ -10248,8 +10403,9 @@ void main()
                     constantScreenSample);
                 // Jitter writes the draw's constant copy; the next draw restores it.
                 if (drawJitter.applied) {
-                    drawConstantsModified[0] = true;
-                    if (drawJitter.shadowCompensated) drawConstantsModified[1] = true;
+                    // Four consecutive VP rows can cross one block boundary.
+                    drawConstantOverrides[0] |= ConstantVectorBlock(drawJitter.slot) | ConstantVectorBlock(drawJitter.slot + 3);
+                    if (drawJitter.shadowCompensated) drawConstantOverrides[1] |= ConstantVectorBlock(4);
                 }
                 if (temporalActive && drawJitter.applied) {
                     if (!actualRasterJitterCaptured) {
@@ -10525,6 +10681,12 @@ void main()
                 }
                     sceneCopyTimer.AddTo(tSceneCopy);
                 }
+                // Lights add (ONE, ONE) and shadows multiply; the first full-view draw
+                // that blends by source alpha is the height fog or an effect.
+                if (aoActive && aoSceneFrame != frame && color && (key.colorMask & 7) && !(depthControl & 4) &&
+                    temporalScene.Frame() == frame && temporalScene.Depth().ordinal && SourceAlphaBlend(key.blend) &&
+                    rasterViewport.width == temporalScene.Anchor().viewport.width && rasterViewport.height == temporalScene.Anchor().viewport.height)
+                    ApplySceneAo(*color, "draw");
                 // Textures used by the pixel and vertex shaders.
                 render_batch::CpuTimer<> tBind0(cpuTimingEnabled);
                 const uint32_t sceneCopyBank = ps && ps->info.textureDimension[0] == 2 ? 1 :
@@ -10741,6 +10903,22 @@ void main()
                                 }
                             }
                         }
+                        // The glow streak reads every second guest texel and needs bilinear
+                        // filtering to join them; a larger source leaves gaps between (#773).
+                        const bool streakInput = bloomPrefilterEnabled && s == ps && slot == 0 &&
+                            key.vs == 0xd1b241c74103b6bfull && key.ps == 0xee90000c755c0472ull &&
+                            declared == 1 && dimension == 1 && tex != color &&
+                            tex->format == RenderFormat::R16G16B16A16_FLOAT && tex->guestWidth && tex->guestHeight &&
+                            tex->width > tex->guestWidth && tex->height > tex->guestHeight &&
+                            tex->width <= tex->guestWidth * 8 && tex->height <= tex->guestHeight * 8;
+                        if (streakInput) {
+                            bloomPrefilterInput = tex->texture.get();
+                            bloomFiltered = PrefilterBloom(*tex);
+                            static uint32_t logs = 0;
+                            if (bloomFiltered && logs++ < 4)
+                                LOG_INFO("renderer: streak prefilter frame={} source={}x{} filtered={}x{}", frame,
+                                    tex->width, tex->height, bloomFiltered->width, bloomFiltered->height);
+                        }
                         // The same resolved version feeds the verified tone-map shader.
                         // Rewrites, address reuse, other consumers, and other frames do not match.
                         if (hdrTemporalOutput && s == ps && slot == 0 && declared == 1 && dimension == 1 &&
@@ -10771,30 +10949,17 @@ void main()
                             render_batch::CpuTimer<> taaResolve(cpuTimingEnabled);
                             temporalScene.ObserveColor(*temporalSceneCopy);
                             const float aoVisible = sceneFadeFrame == frame ? sceneFadeTransmittance : 1;
-                            if (aoActive && ambientOcclusion && aoVisible > 0 && temporalScene.Ready() && tex->format == RenderFormat::R8G8B8A8_UNORM) {
+                            if (aoActive && aoSceneFrame != frame && ambientOcclusion && aoVisible > 0 && temporalScene.Ready() && tex->format == RenderFormat::R8G8B8A8_UNORM) {
                                 const auto& observedDepth = temporalScene.Depth();
-                                // SceneObservation stores a resolve format, including
-                                // kDepthResolveTag; FindResolved expects a guest fetch
-                                // format (22/23 for depth) and cannot use this identity.
-                                ResolvedSurface* sourceDepth = nullptr;
-                                if (auto found = resolved.find(observedDepth.address); found != resolved.end())
-                                    for (auto& candidate : found->second)
-                                        if (candidate.destFormat == observedDepth.format) { sourceDepth = &candidate; break; }
+                                auto* sourceDepth = AoSceneDepth(tex->width, tex->height);
                                 auto* sourceColor = FindResolved(temporalSceneCopy->address, temporalSceneCopy->format);
                                 static const bool traceAoInputs = std::getenv("LO_AO_TRACE") != nullptr;
                                 static uint32_t aoTraceInputs = 0;
                                 if (traceAoInputs && frame % 120 == 0 && aoTraceInputs++ < 32)
-                                    LOG_INFO("renderer: AO inputs frame={} depth_found={} depth_frame={} depth_ord={}/{} full={} depth_format={} depth_size={}x{} color_match={}",
-                                        frame, bool(sourceDepth && sourceDepth->tex), sourceDepth ? sourceDepth->frame : 0,
-                                        sourceDepth ? sourceDepth->writeOrdinal : 0, observedDepth.ordinal, observedDepth.fullExtent,
-                                        sourceDepth && sourceDepth->tex ? uint32_t(sourceDepth->tex->format) : 0,
-                                        sourceDepth && sourceDepth->tex ? sourceDepth->tex->width : 0, sourceDepth && sourceDepth->tex ? sourceDepth->tex->height : 0,
-                                        sourceColor && sourceColor->tex.get() == tex);
-                                if (sourceDepth && sourceDepth->tex && sourceDepth->frame == frame &&
-                                    sourceDepth->writeOrdinal == observedDepth.ordinal && observedDepth.fullExtent &&
-                                    sourceDepth->tex->format == RenderFormat::R32_FLOAT &&
-                                    sourceDepth->tex->width == tex->width && sourceDepth->tex->height == tex->height &&
-                                    sourceColor && sourceColor->tex.get() == tex && sourceColor->frame == frame &&
+                                    LOG_INFO("renderer: AO inputs frame={} depth_found={} depth_ord={} full={} depth_size={}x{} color_match={}",
+                                        frame, bool(sourceDepth), observedDepth.ordinal, observedDepth.fullExtent,
+                                        observedDepth.width, observedDepth.height, sourceColor && sourceColor->tex.get() == tex);
+                                if (sourceDepth && sourceColor && sourceColor->tex.get() == tex && sourceColor->frame == frame &&
                                     sourceColor->writeOrdinal == temporalSceneCopy->ordinal &&
                                     sourceColor->sdrWriteOrdinal != 0 && sourceColor->sdrWriteOrdinal == sourceColor->writeOrdinal &&
                                     color_qualification::CheckNetIdentityRBSwap(fetch[0], fetch[3], sourceColor->swapRedBlue)) {
@@ -11221,6 +11386,7 @@ void main()
                         if (s == ps && !alphaBridgeFetches.empty() &&
                             alphaBridgeFetches.back().slot == slot && alphaBridgeFetches.back().bank == bank) {
                             alphaBridgeFetches.back().substitution = temporalDisplay ? "temporal_display" : aoColor ? "ambient_occlusion" :
+                                streakInput && bloomFiltered ? "streak_prefilter" :
                                 bloomFiltered ? "bloom_prefilter" : hdrBinding ? "hdr_temporal" : "none";
                             alphaBridgeFetches.back().samplerKey = samplerKey;
                             alphaBridgeFetches.back().prefilterOutput =
@@ -11239,8 +11405,8 @@ void main()
                                     (temporalDisplayFromHistory ? binding::TextureKind::TemporalDisplay : binding::TextureKind::SpatialAA) :
                                     binding::TextureKind::Unknown;
                                 if (bloomFiltered && !temporalDisplay) {
-                                    selectedBinding->hostExtent = {1280, 720};
-                                    selectedBinding->parentExtent = {1280, 720};
+                                    selectedBinding->hostExtent = {bloomFiltered->width, bloomFiltered->height};
+                                    selectedBinding->parentExtent = {bloomFiltered->width, bloomFiltered->height};
                                     selectedBinding->resolveFrameAge = -1;
                                     selectedBinding->resolveGap = -1;
                                 }
@@ -11264,17 +11430,20 @@ void main()
                     fsr_alpha::FetchCandidate candidate{};
                     const char* reason = "no_resolved_parent";
                     if (!unchanged) reason = "bound_image_substituted";
+                    const bool streak = std::strcmp(substitution, "streak_prefilter") == 0;
                     if (request.destinationAllocation && request.writeOrdinal &&
                          (unchanged || (fsrAlphaPostprocess && request.slot == 0 && request.bank == 0 &&
                              request.prefilterSourceIsReturnedColor &&
                              bound == request.prefilterOutput &&
-                             std::strcmp(substitution, "bloom_prefilter") == 0))) {
+                             (streak || std::strcmp(substitution, "bloom_prefilter") == 0)))) {
                         candidate = fsrAlphaBridge->RecordFetchView(commandList, frame, temporalEpoch,
                             request.address,
                             request.resolveFormat, request.destinationAllocation, request.writeOrdinal,
                             request.returnedColor, request.cropWidth, request.cropHeight,
                             Gpu().fsrAlphaBridgeUses);
-                        if (candidate && !unchanged && request.parentWidth == request.cropWidth &&
+                        // Same coordinates, so the mask can stay at the source's size.
+                        if (candidate && streak) candidate.returnedColor = bound;
+                        else if (candidate && !unchanged && request.parentWidth == request.cropWidth &&
                             request.parentHeight == request.cropHeight &&
                             fsr_alpha::Contains(candidate.version.validRect,
                                 {0, 0, request.cropWidth, request.cropHeight})) {
@@ -11359,9 +11528,9 @@ void main()
                 render_batch::CpuTimer<> tIndex0(cpuTimingEnabled);
 
                 uint64_t vsOffset = UploadUnchanged(0, vsConstants, sizeof(vsConstants),
-                    drawConstantsModified[0] ? 0 : constantGeneration[0]);
+                    drawConstantOverrides[0] ? 0 : constantGeneration[0]);
                 uint64_t psOffset = UploadUnchanged(1, psConstants, sizeof(psConstants),
-                    drawConstantsModified[1] ? 0 : constantGeneration[1]);
+                    drawConstantOverrides[1] ? 0 : constantGeneration[1]);
                 uint64_t sharedOffset = UploadUnchanged(2, &shared, sizeof(shared));
                 if (vsOffset == UINT64_MAX || psOffset == UINT64_MAX || sharedOffset == UINT64_MAX)
                 {
@@ -11938,6 +12107,13 @@ void main()
                     commandList->beginOcclusionQuery(occlusionPool, occlusionIndex % kOcclusionPoolQueries);
                 }
                 recordProbe.Enter(record_timing::Phase::Draw);
+#ifdef _WIN32
+                const bool markDraw = !vulkan && dred::Enabled();
+                if (markDraw)
+                    dred::BeginDraw(static_cast<plume::D3D12CommandList*>(commandList)->d3dV4,
+                        {key.vs, key.ps, uint32_t(frame), drawsThisFrame, info.primitiveType, indexCount, colorInfo, depthInfo, key.blend,
+                            Reg(REG_LOOP_CONSTANTS + 31), uint32_t(viewport.width), uint32_t(viewport.height)});
+#endif
                 if (useIndices)
                 {
                     RenderIndexBufferView view(RenderBufferReference(preparedIndexBuffer, preparedIndexOffset), uint32_t(indices.size() * 4), RenderFormat::R32_UINT);
@@ -11948,6 +12124,9 @@ void main()
                 {
                     commandList->drawInstanced(indexCount, 1, uint32_t(baseVertex), 0);
                 }
+#ifdef _WIN32
+                if (markDraw) dred::EndDraw(static_cast<plume::D3D12CommandList*>(commandList)->d3dV4);
+#endif
                 recordProbe.Enter(record_timing::Phase::Occlusion);
                 // A counted draw leaves its variant bound: the next draw binds and
                 // pushes its own, and nothing later in this draw's recording runs
@@ -14177,16 +14356,22 @@ void main()
                 const char* resolveOperation = rs.tex->format == color.format ? "copy" : "blit";
                 if (rs.tex->format == color.format)
                 {
-                    Transition(color, RenderTextureLayout::COPY_SOURCE, RenderBarrierStage::COPY);
-                    Transition(*rs.tex, RenderTextureLayout::COPY_DEST, RenderBarrierStage::COPY);
                     const resolve_copy::Copy copy{color.allocationSerial, rs.tex->allocationSerial,
                         color.width, color.height, texW, texH, uint32_t(color.format), x0, y0, w, h};
-                    if (resolveCopyReuse && consecutiveResolveCopies.CanReuse(copy)) {
+                    // A reused copy has no transfer access to synchronize. Keep
+                    // the destination readable instead of making a COPY_DEST ->
+                    // SHADER_READ round trip. Pending clears must still execute
+                    // through Transition before deciding that pixels are reusable.
+                    if (resolveCopyReuse && color.pendingClear.Empty() && rs.tex->pendingClear.Empty() &&
+                        consecutiveResolveCopies.CanReuse(copy)) {
+                        MarkFgWritable(*rs.tex, "writable_transition");
                         ++resolveCopiesSkipped;
                         resolveOperation = "copy_reused";
                     }
                     else
                     {
+                        Transition(color, RenderTextureLayout::COPY_SOURCE, RenderBarrierStage::COPY);
+                        Transition(*rs.tex, RenderTextureLayout::COPY_DEST, RenderBarrierStage::COPY);
                         RenderBox box{ int32_t(x0), int32_t(y0), int32_t(x0 + w), int32_t(y0 + h), 0, 1 };
                         commandList->copyTextureRegion(RenderTextureCopyLocation::Subresource(rs.tex->texture.get()),
                             RenderTextureCopyLocation::Subresource(color.texture.get()), x0, y0, 0, &box);
@@ -14390,6 +14575,11 @@ void main()
                 }
                 HostTexture* color = AcquireColorTarget(colorInfo & 0xFFF, (colorInfo >> 16) & 0xF, pitch, rtHeight, true);
                 if (!color || !color->texture) return;
+                // The finished scene is copied as FP16 for effects and post-processing.
+                if (aoActive && aoSceneFrame != frame && destFormat == 32 && x0 == 0 && y0 == 0 &&
+                    temporalScene.Frame() == frame && temporalScene.Depth().ordinal &&
+                    color->ScaleX(copyWidth) == temporalScene.Depth().width && color->ScaleY(copyHeight) == temporalScene.Depth().height)
+                    ApplySceneAo(*color, "copy");
                 if (!resolveReadback)
                 {
                     if (!ResolveOnGpu(*color, destBase, destFormat, destPitch, destHeight, x0, y0, copyWidth, copyHeight))
@@ -15191,6 +15381,7 @@ void main()
             if (!g_renderer->Flush()) return;
             g_renderer->PublishDlssFrameOutcome();
             g_renderer->CollectTextureReplacements();
+            g_renderer->EnforceTextureBudget();
             g_renderer->ReportReplacementCost();
             {
                 auto& r = *g_renderer;

@@ -212,7 +212,16 @@ namespace gpu::occlusion
             query.end = address;
             std::optional<Write> write;
             query.history = mode_ == Mode::History && IsHistoryOwner(query.owner);
-            if (mode_ == Mode::Fast || (mode_ == Mode::History && !query.history)) {
+            const bool fast = mode_ == Mode::Fast || (mode_ == Mode::History && !query.history);
+            // Its batches completed before this event: no later one finishes it.
+            if (query.Done()) {
+                uint32_t samples = Count(query);
+                if (fast && !samples) samples = 1;
+                counter_ = query.begin + samples;
+                Keep(query.parts);
+                return Write{address, Counts(counter_), samples, !query.failed};
+            }
+            if (fast) {
                 const auto known = last_.find(query.owner);
                 const uint32_t samples = known != last_.end() && known->second ? known->second : 1;
                 write = Write{address, Counts(query.begin + samples), samples, false};
@@ -228,25 +237,33 @@ namespace gpu::occlusion
         // (UINT64_MAX when unavailable). Returns every query it finished.
         std::vector<Write> Complete(uint64_t batch, std::span<const uint64_t> results)
         {
-            for (auto& query : pending_)
+            const auto complete = [&](Query& query) {
                 for (auto& part : query.parts)
                     if (part.batch == batch && !query.failed) {
                         if (part.index >= results.size() || results[part.index] == ~0ull) query.failed = true;
                         else query.samples += double(results[part.index]) * part.scale;
                         part.batch = 0;
                     }
+            };
+            for (auto& query : pending_) complete(query);
+            // A batch can end inside a query: ServiceOcclusionQueries submits
+            // whatever is recorded when a guest waits on another record.
+            if (active_) complete(*active_);
             return Collect();
         }
 
         // A batch that will not run: its queries read as visible.
         std::vector<Write> Abandon(uint64_t batch)
         {
-            for (auto& query : pending_)
+            const auto abandon = [&](Query& query) {
                 for (auto& part : query.parts)
                     if (part.batch == batch) {
                         query.failed = true;
                         part.batch = 0;
                     }
+            };
+            for (auto& query : pending_) abandon(query);
+            if (active_) abandon(*active_);
             return Collect();
         }
 
@@ -309,6 +326,12 @@ namespace gpu::occlusion
             bool written = false; // END record written at its event (Mode::Fast)
             bool history = false; // Mode::History query: count reported, not kept in last_
             uint64_t owner = 0;   // key of the Fast answers (OwnerKey or slot)
+
+            // Every batch it was drawn in completed, or its count is lost.
+            bool Done() const
+            {
+                return failed || std::all_of(parts.begin(), parts.end(), [](const Part& part) { return part.batch == 0; });
+            }
         };
 
         static Record Counts(uint32_t zpass)
@@ -325,24 +348,25 @@ namespace gpu::occlusion
             return {address, Counts(end), kUnmeasuredSamples, false};
         }
 
-        // Finished queries leave in issue order. Each measured count becomes
-        // the next Fast answer for its owner. An unwritten record whose slot
+        // The count of a finished query. A measured one becomes the next Fast
+        // answer for its owner, or is kept for TakeCompleted.
+        uint32_t Count(const Query& query)
+        {
+            if (query.failed) return kUnmeasuredSamples;
+            const uint32_t samples = GuestSamples(query.samples);
+            if (!query.history) last_[query.owner] = samples;
+            else if (completed_.size() < kMaxCompleted) completed_.emplace_back(query.owner, samples);
+            return samples;
+        }
+
+        // Finished queries leave in issue order. An unwritten record whose slot
         // the guest has reissued since is dropped: it belongs to the new query.
         std::vector<Write> Collect()
         {
             std::vector<Write> writes;
             for (auto it = pending_.begin(); it != pending_.end();) {
-                bool done = it->failed;
-                if (!done) {
-                    done = true;
-                    for (const auto& part : it->parts) done &= part.batch == 0;
-                }
-                if (!done) { ++it; continue; }
-                const uint32_t samples = it->failed ? kUnmeasuredSamples : GuestSamples(it->samples);
-                if (!it->failed) {
-                    if (!it->history) last_[it->owner] = samples;
-                    else if (completed_.size() < kMaxCompleted) completed_.emplace_back(it->owner, samples);
-                }
+                if (!it->Done()) { ++it; continue; }
+                const uint32_t samples = Count(*it);
                 const bool current = generations_[it->slot] == it->generation;
                 if (it->written || current) {
                     writes.push_back({it->end, Counts(it->begin + samples), samples, !it->failed, !it->written});
