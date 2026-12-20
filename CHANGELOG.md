@@ -17,6 +17,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Fixed the controls staying locked in High Town after the guard at the gate stops you, with the character walking against the closed gate (#785). Saves already stuck there work again.
 - Settings → DLSS model now also offers K, an older and much lighter model for RTX 20 and 30 cards (#807).
 - The skill list in Cheats now includes the eleven skills that were missing, such as Auto Shield, Counter Up and Angel Heart (#755).
+- Voices no longer fall behind the picture in long in-engine cutscenes (#772).
 
 ### 简体中文
 
@@ -29,6 +30,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - 修复在富人区被门卫拦下后操作一直锁住、角色对着关闭的大门原地走的问题（#785）。已经卡在那里的存档也能继续玩。
 - 设置 → DLSS 模型新增 K：较旧但轻得多，适合 RTX 20/30 系显卡（#807）。
 - Cheats 的技能列表补上了缺少的 11 个技能，例如 Auto Shield、Counter Up 和 Angel Heart（#755）。
+- 较长的即时演算过场中，语音不再逐渐落后于画面（#772）。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
