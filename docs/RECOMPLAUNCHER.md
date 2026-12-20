@@ -23,8 +23,10 @@ and logs.
    The game does not update itself when RecompLauncher runs it; the launcher brings new releases.
 
 Do not pick files inside the destination `game/` folder. The importer must be able to read the
-picked files for the duration of setup. RecompLauncher runs setup again after each new release,
-which imports the picked discs again, so keep them where they are. On Windows it may need
+picked files for the duration of setup. RecompLauncher runs setup again after each new release.
+A game that is already built returns at once, and one that needs building again rebuilds from
+the `game/` folder the last setup kept (the profile's `keeps_copy`), so the discs can be moved or
+deleted once the game is set up. Picking other discs imports them again. On Windows it may need
 substantial extra free space while replacing existing content; old selected slots remain until
 publication and game-path persistence succeed. Saves and graphics preferences remain in place.
 
@@ -80,6 +82,16 @@ It uses the same scanner and transactional importer as the game, and commits `ga
 only after content publication. A failure to persist that path rolls the selected content back.
 It does not download or compile shaders, change graphics preferences, or start the game.
 
+The command holds the destination's `.import.lock` from start to finish. Once a setup has
+finished, it writes `.lo-build-version` in the destination: the build version (a constant in
+[`prepare_content.cpp`](../LostOdysseyRecomp/install/prepare_content.cpp), bumped when what setup
+makes changes) and the size, time and path of each picked file. It removes that file before
+writing anything, and any other import into the folder removes it too. When it matches this
+build and the same files, the command keeps `game-path.txt`, prints `progress 1 Already built`
+and exits with 0. Without any disc or DLC (`--prepare-content --destination=<game-folder>`, as
+the launcher runs it when the player no longer has the discs), it builds again from the
+destination's own `disc1`, or fails with exit code 1 and a last line asking for the discs.
+
 Progress is written and flushed to stdout as `progress 0.4 Importing Disc 2`.
 Failures go to stderr. Exit codes are 0 for success, 1 for an import failure, 2 for malformed
 arguments and 3 for cooperative cancellation (SIGINT/SIGTERM). The launcher sets no time limit,
@@ -128,23 +140,23 @@ shared Windows settings by `tools/recomplauncher_linux.py`; no second list of gr
 maintained. Vulkan DLSS and FSR upscaling remain available. DirectX, XeSS, neural-rendering and
 frame-generation controls are omitted because the Linux release does not build those paths.
 
-The current launcher copies standalone AppImages without extracting their contents, and only
-looks for a profile in the install folder. Putting JSON inside the AppImage therefore does not
-provide integration. Select the Linux Folder (`.tar.gz`) package in RecompLauncher. For automatic
-selection, the launcher catalog needs `assets.linux` set to
-`LostOdysseyRecomp-linux-x64-*.tar.gz`; otherwise its default asset ranking prefers the standalone
-AppImage. This game change does not modify the launcher catalog. For local testing, extract the
-bundle and use Developer tools → Add a build on that folder.
+The same profile is also at the root of the AppImage, as `/recomplauncher.json`. RecompLauncher
+reads it from the image, unpacks the AppImage into the game's folder and starts its `AppRun`, so
+the standalone AppImage and the `.tar.gz` bundle both carry the Linux profile. For local testing,
+extract the AppImage (`--appimage-extract`) and use Developer tools → Add a build on that folder.
 
-The profile uses `{config}/lost-odyssey-recomp/settings.ini` and
-`{local}/lost-odyssey-recomp/save`, matching the game's XDG paths, including custom
-`XDG_CONFIG_HOME` and `XDG_DATA_HOME`. Mods use `{local}/lost-odyssey-recomp/mods`; Linux mod loading
-remains experimental. Launcher sessions set `LO_LOG_DIR` to `{install}/logs` so the Logs action and
-crash-log collection have the same location. Standalone launches retain the game's normal XDG
-state-directory logs. User-provided `LO_SAVE_DIR` or `LO_LOG_FILE` overrides require corresponding
-launcher path adjustments.
+RecompLauncher runs the unpacked AppImage from the game's folder and passes `RECOMPLAUNCHER_DATA`
+(`{data}`). Given it, the game keeps everything it writes there, portable: `{data}/settings.ini`,
+`{data}/save`, `{data}/mods`, `{data}/profile`, shaders, caches and `game-path.txt`. The profile
+names those paths (Linux mod loading remains experimental), and launcher sessions set `LO_LOG_DIR` to `{data}/logs` so the Logs action and
+crash-log collection have the same location. Earlier builds wrote these files beside the program,
+in `{install}/usr/bin`. On start, the game copies `save`, `profile` and `settings.ini` from there
+when the data folder has none of its own, and leaves the originals in place. Mods are not copied:
+move them from `{install}/usr/bin/mods` to `{data}/mods`. Without `RECOMPLAUNCHER_DATA` (the AppImage started
+directly, the Flatpak, the XDG layout) nothing changes. User-provided `LO_SAVE_DIR` or `LO_LOG_FILE`
+overrides require corresponding launcher path adjustments.
 
-Setup imports to `{install}/game` and persists `game-path.txt` in the XDG configuration directory.
+Setup imports to `{install}/game`, the profile's `folders.game`, and writes `game-path.txt` to `{data}`.
 Neither imported content nor user settings are shipped in the bundle. Flatpak, macOS and Android
 packages do not ship a launcher profile. Flatpak integration requires separate sandbox/path work.
 
@@ -155,7 +167,8 @@ packages do not ship a launcher profile. Flatpak integration requires separate s
   permissions, loose profile and XDG paths. These are synthetic packaging checks.
 - On Linux, run `tools/tests/recomplauncher_config_test.py --out out/launcher-config` to compile
   production settings bodies and round-trip every Windows and Linux choice, including spaced INI lines.
-- Build `LoImportGameTest` and run `--prepare-content-test` for synthetic headless-import tests.
+- Build `LoImportGameTest` and run `--prepare-content-test` for synthetic headless-import tests,
+  or `--prepare-build-version-test` for the build version and rebuilds without the discs alone.
 - In RecompLauncher, enable **Settings → Developers → Developer tools**, add the extracted build,
   and use **Check again** on its Developer tab. Each input checks the title ID only; our
   preparation command tells the discs apart and performs the authoritative scan.

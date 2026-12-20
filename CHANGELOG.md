@@ -10,11 +10,13 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 
 - Fixed random freezes where the picture stopped while the sound kept playing (#796).
 - Started from RecompLauncher, the game no longer updates itself; the launcher does that (#805).
+- Linux (RecompLauncher): settings, saves and mods now live in the launcher's data folder, so its backups and cloud saves include your saves. Saves, profile and settings from an earlier version are copied there on first start; move mods over yourself. Setup no longer starts over after each update (#804).
 
 ### 简体中文
 
 - 修复画面随机卡住、声音仍继续播放的问题（#796）。
 - 从 RecompLauncher 启动时，游戏不再自行更新，改由启动器负责（#805）。
+- Linux（RecompLauncher）：设置、存档和模组现在放在启动器的数据文件夹中，启动器的备份和云存档会包含存档。旧版本的存档、档案和设置会在首次启动时复制过去；模组请自行移动。更新后不再需要重新导入（#804）。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 
