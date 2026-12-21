@@ -11,7 +11,7 @@
 #include <sstream>
 #include <vector>
 
-#include "install/import_game.h"
+#include "install/installer_ui.h"
 #include "install/prepare_content.h"
 #include "os/user_paths.h"
 #include "gpu/shader/resource_cpx_index_sha256.h"
@@ -731,6 +731,38 @@ void RunGameDataSharingProbeTest()
 }
 
 // Discs next to a folder with more files than the scan limit are still found (#747).
+void RunNestedDestinationTest()
+{
+    const auto root = std::filesystem::temp_directory_path() /
+        ("lo-nested-install-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); }
+    } cleanup{root};
+    std::filesystem::create_directories(root);
+    const auto iso = root / "disc1.iso";
+    const auto game = root / "game";
+    WriteTestIso(iso, false);
+    install::InstallContent(install::ScanContent(iso), game);
+    WriteDiscFiles(root / "second", 2);
+    const auto scan = install::ScanContent(std::vector<std::filesystem::path>{root}, {}, game);
+    Require(scan.discs.size() == 2 && scan.discs[0].path == iso && scan.discs[0].alreadyInstalled &&
+            !scan.discs[1].alreadyInstalled, "expected the original ISO and new Disc 2");
+    install::InstallerSessionState review;
+    review.FinishScan(scan);
+    const auto added = install::InstallContent(review.SelectedContent(), game);
+    Require(added.discs == std::vector<int>{2} && std::filesystem::exists(game / "disc1/default.xex"),
+            "expected Disc 2 to be added alongside Disc 1");
+    std::filesystem::copy_file(iso, root / "another.iso");
+    try { install::ScanContent(std::vector<std::filesystem::path>{root}, {}, game); }
+    catch (const install::Error& error)
+    {
+        Require(std::string(error.what()).starts_with("Found multiple sources for Disc 1"), error.what());
+        return;
+    }
+    throw std::runtime_error("accepted duplicate external ISOs");
+}
+
 void RunScanLimitTest()
 {
     const auto root = std::filesystem::temp_directory_path() /
@@ -1122,9 +1154,14 @@ int main(int argc, char** argv)
         try { RunDlcIoTest(); return 0; }
         catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
     }
+    if (argc > 1 && std::string(argv[1]) == "--nested")
+    {
+        try { RunNestedDestinationTest(); return 0; }
+        catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
+    }
     if (argc > 1 && std::string(argv[1]) == "--shared")
     {
-        try { RunScanLimitTest(); RunCompactionEstimateTest(); RunGameDataSharingProbeTest(); RunSharedArchiveTest(); return 0; }
+        try { RunNestedDestinationTest(); RunScanLimitTest(); RunCompactionEstimateTest(); RunGameDataSharingProbeTest(); RunSharedArchiveTest(); return 0; }
         catch (const std::exception& error) { std::cerr << error.what() << std::endl; return 1; }
     }
     if (argc > 1 && std::string(argv[1]) == "--prepare-build-version-test")

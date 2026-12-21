@@ -566,6 +566,7 @@ DiscInfo PrepareDisc(const std::filesystem::path& path,
 // ----------------------------------------------------------------------------
 struct DiscoveredSources
 {
+    bool skippedDestination = false;
     // path -> (Format: Folder, ISO, GOD)
     std::vector<std::pair<std::filesystem::path, Kind>> candidates;
     std::vector<std::filesystem::path> packages;
@@ -662,7 +663,8 @@ ExtractedDlc ReadExtractedDlc(const std::filesystem::path& dir, const Cancelled&
 }
 
 DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& paths,
-                                    const Cancelled& cancelled = {})
+                                    const Cancelled& cancelled = {},
+                                    const std::filesystem::path& destination = {})
 {
     auto cancelCheck = [&]() {
         if (cancelled && cancelled())
@@ -693,6 +695,7 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
 
     size_t entriesCount = 0;
     bool skippedFolders = false;
+    DiscoveredSources result;
 
     while (!pending.empty())
     {
@@ -716,6 +719,12 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
         {
             if (std::filesystem::is_directory(task.path, ec))
             {
+                if (!task.direct && !destination.empty() &&
+                    std::filesystem::equivalent(task.path, destination, ec))
+                {
+                    result.skippedDestination = true;
+                    continue;
+                }
                 std::vector<std::filesystem::path> children;
                 for (const auto& entry : std::filesystem::directory_iterator(task.path, ec))
                 {
@@ -882,7 +891,6 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
     if (skippedFolders && discs.empty() && packages.empty())
         throw Error("Too many source entries; select a closer folder");
 
-    DiscoveredSources result;
     for (const auto& [p, k] : discs)
         result.candidates.emplace_back(p, k);
 
@@ -1055,9 +1063,10 @@ std::vector<std::filesystem::path> Discover(const std::filesystem::path& path)
     return sources;
 }
 
-ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled)
+ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled,
+                        const std::filesystem::path& destination)
 {
-    auto discovered = DiscoverAllSources(paths, cancelled);
+    auto discovered = DiscoverAllSources(paths, cancelled, destination);
     ContentScan scanResult;
     scanResult.rejected = discovered.rejected;
 
@@ -1071,6 +1080,12 @@ ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const C
         {
             std::vector<Entry> entries;
             DiscInfo info = PrepareDisc(candidate, kind, entries, true, cancelled);
+            if (discovered.skippedDestination)
+            {
+                std::error_code ec;
+                const auto slot = destination / ("disc" + std::to_string(info.disc));
+                info.alreadyInstalled = std::filesystem::is_regular_file(slot / "default.xex", ec);
+            }
             scanResult.discs.push_back(info);
         }
         catch (const Error& err)

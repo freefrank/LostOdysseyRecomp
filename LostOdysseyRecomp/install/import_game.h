@@ -37,6 +37,7 @@ struct DiscInfo
     std::string title;
     std::string media;
     std::string edition;
+    bool alreadyInstalled = false;
 };
 
 struct DlcPackageInfo
@@ -115,7 +116,8 @@ std::vector<std::filesystem::path> Discover(const std::filesystem::path& path);
 Scan ScanSource(const std::filesystem::path& path, const Cancelled& cancelled = {});
 
 // Comprehensive discovery and scanning for both Discs and STFS DLC packages
-ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled = {});
+ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled = {},
+                        const std::filesystem::path& destination = {});
 inline ContentScan ScanContent(const std::filesystem::path& path, const Cancelled& cancelled = {})
 {
     return ScanContent(std::vector<std::filesystem::path>{path}, cancelled);

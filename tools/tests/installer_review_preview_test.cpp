@@ -22,7 +22,7 @@ std::filesystem::path install::DefaultGameDirectory(const std::filesystem::path&
     return executableDirectory / "unused-fixture-root";
 }
 
-install::ContentScan install::ScanContent(const std::vector<std::filesystem::path>&, const Cancelled&)
+install::ContentScan install::ScanContent(const std::vector<std::filesystem::path>&, const Cancelled&, const std::filesystem::path&)
 {
     throw std::runtime_error("review preview must not scan files");
 }
