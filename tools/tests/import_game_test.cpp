@@ -753,6 +753,31 @@ void RunNestedDestinationTest()
     const auto added = install::InstallContent(review.SelectedContent(), game);
     Require(added.discs == std::vector<int>{2} && std::filesystem::exists(game / "disc1/default.xex"),
             "expected Disc 2 to be added alongside Disc 1");
+    const std::vector<std::filesystem::path> separate{iso, root / "second"};
+    review.FinishScan(install::ScanContent(separate, {}, game));
+    Require(!review.CanImport(), "installed discs were selected when scanning separate sources");
+    Require(review.ToggleSelection(0) && review.SelectedContent().discs.at(0).disc == 1,
+            "an explicit Disc 1 reinstall should remain available");
+    review.FinishScan(install::ScanContent(separate, {}, root / "new-game"));
+    Require(review.SelectedContent().discs.size() == 2, "new destination inherited installed status");
+
+    const auto checkReplacement = [&](const std::vector<uint8_t>& bytes) {
+        std::ofstream out(game / "disc1/default.xex", std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        out.close();
+        Require(static_cast<bool>(out), "failed to write test XEX");
+        review.FinishScan(install::ScanContent(separate, {}, game));
+        const auto selected = review.SelectedContent();
+        Require(selected.discs.size() == 1 && selected.discs.front().disc == 1,
+                "an invalid or mismatched installed disc hid the replacement");
+    };
+    checkReplacement({1, 2, 3});
+    checkReplacement(MakeXex(2, 0x0EF8CEA8));
+    checkReplacement(MakeXex(1, 0x368DE6DD, 3, 3));
+    auto wrongTitle = MakeXex();
+    wrongTitle[44] = 0;
+    checkReplacement(wrongTitle);
+
     std::filesystem::copy_file(iso, root / "another.iso");
     try { install::ScanContent(std::vector<std::filesystem::path>{root}, {}, game); }
     catch (const install::Error& error)
