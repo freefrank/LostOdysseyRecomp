@@ -228,7 +228,7 @@ int Run(const Request& request, const std::filesystem::path& executableDirectory
         else
         {
             output << "progress 0 Checking Lost Odyssey discs and DLC\n" << std::flush;
-            const auto scan = ScanContent(request.sources, stopped);
+            const auto scan = ScanContent(request.sources, stopped, destination);
             // An unattended setup must not silently skip a broken selected disc or DLC.
             if (!scan.rejected.empty())
                 throw Error("A source could not be imported: " + scan.rejected.front().second);
