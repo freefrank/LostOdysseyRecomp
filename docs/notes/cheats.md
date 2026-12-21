@@ -36,6 +36,9 @@ a selector or confirmation before closing F1.
   prompt at the start of a random walking battle; the game's cancel button skips
   the intro. Always skips it with no prompt. Boss, story and scripted battles
   keep their intro. Details: [Battle intro skip](battle-intro-skip.md).
+- Battle: **Skill details**, Off (default), saved at once as
+  `skill_details` in `settings.ini`. Appends the exact numbers traced from the
+  battle code to skill, magic, item and ring descriptions (English text only).
 - Developer: experimental retail EDIT MENU flag, accessed by LT+RT after
   closing F1. Exit the retail editor before switching the option off. This is
   not the prototype debug menu and does not implement the CT's five native
