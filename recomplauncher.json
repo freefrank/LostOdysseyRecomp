@@ -4,7 +4,8 @@
   "name": "Lost Odyssey Recomp",
   "repo": "freefrank/LostOdysseyRecomp",
   "start": {
-    "program": ["LostOdysseyRecomp.exe"]
+    "program": ["LostOdysseyRecomp.exe"],
+    "opens": "game"
   },
   "config": [
     {
@@ -723,5 +724,14 @@
     "label": "Importing Lost Odyssey discs and DLC",
     "done": ["{install}/game/disc1/default.xex"],
     "keeps_copy": true
+  },
+  "system": {
+    "windows": {
+      "minimum": { "os": "Windows x64", "cpu": "a CPU with AVX" }
+    },
+    "macos": {
+      "version": "15",
+      "minimum": { "os": "macOS 15 or later", "cpu": "Apple Silicon Mac" }
+    }
   }
 }

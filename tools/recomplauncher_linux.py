@@ -14,6 +14,7 @@ def profile():
     result['start'] = {
         'program': ['LostOdysseyRecomp.AppImage'],
         'env': {'LO_LOG_DIR': '{data}/logs', 'LO_NO_UPDATE': '1'},
+        'opens': 'game',
     }
     result['prepare']['program'] = ['LostOdysseyRecomp.AppImage']
     result['config'][0]['file'] = [{'path': '{data}/settings.ini'}]
