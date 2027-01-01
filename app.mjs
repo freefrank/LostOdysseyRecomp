@@ -1,4 +1,5 @@
 import { MAX_INPUT_BYTES, convertSave } from './converter.mjs';
+import { errorZh } from './errors-zh.mjs';
 
 const copy = {
   en: {
@@ -136,7 +137,7 @@ let language = navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 let sourceFile = null;
 let output = null;
 let phase = 'empty';
-let currentError = '';
+let currentError = ''; // A key of copy, or a message from the converter.
 let generation = 0;
 
 for (let index = 0; index < 30; index += 1) {
@@ -188,7 +189,7 @@ function render() {
     downloaded: strings.downloaded,
   }[phase] ?? '';
   errorBox.hidden = phase !== 'error';
-  errorMessage.textContent = currentError;
+  errorMessage.textContent = strings[currentError] ?? (language === 'zh' ? errorZh(currentError) : currentError);
 
   const ready = Boolean(output);
   resultEmpty.hidden = ready;
@@ -232,11 +233,11 @@ function chooseFile(file) {
     return;
   }
   if (file.size > MAX_INPUT_BYTES) {
-    showError(copy[language].tooLarge);
+    showError('tooLarge');
     return;
   }
   if (file.size === 0) {
-    showError(copy[language].emptyFile);
+    showError('emptyFile');
     return;
   }
   sourceFile = file;
@@ -284,7 +285,7 @@ dropzone.addEventListener('drop', (event) => {
   if (files.length !== 1) {
     sourceFile = null;
     invalidateResult();
-    showError(copy[language].multipleFiles);
+    showError('multipleFiles');
     return;
   }
   chooseFile(files[0]);
@@ -305,7 +306,7 @@ form.addEventListener('submit', async (event) => {
   render();
   try {
     const input = new Uint8Array(await sourceFile.arrayBuffer());
-    if (input.byteLength > MAX_INPUT_BYTES) throw new Error(copy[language].tooLarge);
+    if (input.byteLength > MAX_INPUT_BYTES) throw new Error('tooLarge');
     const converted = await convertSave(input, sourceFile.name, { slot: slotSelect.value });
     if (run !== generation) return;
     output = converted;
@@ -314,7 +315,7 @@ form.addEventListener('submit', async (event) => {
     downloadButton.focus();
   } catch (error) {
     if (run !== generation) return;
-    showError(error instanceof Error ? error.message : copy[language].unknownError);
+    showError(error instanceof Error ? error.message : 'unknownError');
   }
 });
 
