@@ -13,7 +13,6 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - The importer no longer reports Disc 1 twice when the folder you scan also holds your installed game (#784).
 - A cutscene video that cannot be opened no longer crashes the game; the story goes on without it (#834).
 - Started from RecompLauncher, achievements you unlock now show up there, along with the ones you already had (#835).
-- HDR starts brighter: the default **HDR paper white** is now 300 nits instead of 203. If you already play in HDR, your value stays; raise it in the graphics settings if the picture looks too dark (#744).
 - HDR: dark parts of a scene are no longer darker than in SDR (#744).
 
 ### 简体中文
@@ -23,7 +22,6 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - 扫描的文件夹里同时有已安装的游戏时，导入程序不再提示光盘 1 重复（#784）。
 - 过场影片打不开时，游戏不再崩溃，剧情会继续（#834）。
 - 从 RecompLauncher 启动时，解锁的成就会同步到启动器，之前已解锁的也会一并同步（#835）。
-- HDR 默认更亮：**HDR 参考白**的默认值从 203 nits 改为 300 nits。已经在用 HDR 的玩家会保留原来的值，觉得画面太暗可以在图形设置里调高（#744）。
 - HDR：场景暗部不再比 SDR 更暗（#744）。
 
 ## [v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) — 2026-12-20

@@ -357,7 +357,7 @@ int wmain(int argc, wchar_t** argv)
         "malformed frame-generation settings use safe defaults");
     Write("hdr=2\nhdr_paper_white_nits=-1\nhdr_peak_nits=garbage\n");
     const auto malformedHdr = settings::Read();
-    Check(!malformedHdr.hdr && malformedHdr.hdrPaperWhiteNits == 300 && malformedHdr.hdrPeakNits == 1000 &&
+    Check(!malformedHdr.hdr && malformedHdr.hdrPaperWhiteNits == 203 && malformedHdr.hdrPeakNits == 1000 &&
           malformedHdr.hdrPeakAutomatic,
         "invalid HDR values retain safe defaults");
     Write("hdr=1\nhdr_paper_white_nits=1\nhdr_peak_nits=4294967295\n");
@@ -365,11 +365,7 @@ int wmain(int argc, wchar_t** argv)
     Check(boundedHdr.hdr && boundedHdr.hdrPaperWhiteNits == 80 && boundedHdr.hdrPeakNits == 10000 &&
           !boundedHdr.hdrPeakAutomatic, "legacy HDR peak migrates as manual and is bounded on read");
     Write("hdr=1\nhdr_paper_white_nits=0\n");
-    Check(settings::Read().hdrPaperWhiteNits == 300, "a zero paper white is the default, not the darkest level");
-    Write("hdr=0\nhdr_paper_white_nits=203\n");
-    Check(settings::Read().hdrPaperWhiteNits == 300, "the old default is replaced while HDR is off");
-    Write("hdr=1\nhdr_paper_white_nits=203\n");
-    Check(settings::Read().hdrPaperWhiteNits == 203, "a level in use with HDR on is kept");
+    Check(settings::Read().hdrPaperWhiteNits == 203, "a zero paper white is the default, not the darkest level");
     settings::Config hdr = settings::GetConfig();
     hdr.hdr = true;
     hdr.hdrPaperWhiteNits = 225;

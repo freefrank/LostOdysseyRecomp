@@ -23,7 +23,7 @@ struct HdrCalibration
     uint32_t manualNits = 1000;
     uint32_t detectedNits = 0;
     uint32_t effectiveNits = 1000;
-    uint32_t paperWhiteNits = 300;
+    uint32_t paperWhiteNits = 203;
     int focus = 0;
     std::wstring numericText;
     bool operator==(const HdrCalibration &) const = default;

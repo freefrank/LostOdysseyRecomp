@@ -46,7 +46,7 @@ inline OutputTransform MakeOutput(bool linear, bool edr, bool active,
     result.active = linear && active;
     result.pq = pq;
     if (!result.active) return result;
-    const float white = std::clamp(FinitePositive(paperWhiteNits, 300.0f), 80.0f, 400.0f);
+    const float white = std::clamp(FinitePositive(paperWhiteNits, 203.0f), 80.0f, 400.0f);
     // Automatic defaults are resolved by the settings layer. Do not silently
     // cap a manual calibration override to a potentially inaccurate report.
     const float peak = std::clamp(FinitePositive(peakNits, 1000.0f), white, 10000.0f);
