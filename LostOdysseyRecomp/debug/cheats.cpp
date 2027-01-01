@@ -2,6 +2,7 @@
 #include "cheats.h"
 #include "fast_forward.h"
 #include "menu_overlay.h"
+#include <achievements/launcher_client.h>
 #include <kernel/memory.h>
 #include <kernel/xex_loader.h>
 #include <settings/menu.h>
@@ -89,6 +90,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     session.Tick(context, memory, field);
     const auto current = session.Get();
     ApplyEditor(base, current.enabled && current.available && current.editorRequested);
+    if (current.result == Result::Applied || savedEditorFlag) achievements::launcher::Cheated();
 }
 void PollHostControls() {
     // Called by debug_menu::Update on the existing SDL window/event thread.

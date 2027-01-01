@@ -12,6 +12,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Direct3D 12 runs much faster in crowded places. This needs Windows 11 24H2 or later, a graphics card with at least 8 GB and Resizable BAR turned on.
 - The importer no longer reports Disc 1 twice when the folder you scan also holds your installed game (#784).
 - A cutscene video that cannot be opened no longer crashes the game; the story goes on without it (#834).
+- Started from RecompLauncher, achievements you unlock now show up there, along with the ones you already had (#835).
 
 ### 简体中文
 
@@ -19,6 +20,7 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Direct3D 12 在人多的地方帧率大幅提升。需要 Windows 11 24H2 或更新版本、至少 8 GB 显存的显卡，并开启 Resizable BAR。
 - 扫描的文件夹里同时有已安装的游戏时，导入程序不再提示光盘 1 重复（#784）。
 - 过场影片打不开时，游戏不再崩溃，剧情会继续（#834）。
+- 从 RecompLauncher 启动时，解锁的成就会同步到启动器，之前已解锁的也会一并同步（#835）。
 
 ## [v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) — 2026-12-20
 
