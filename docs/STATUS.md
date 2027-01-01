@@ -2,6 +2,44 @@
 
 [Documentation](README.md) · [Roadmap](ROADMAP.md) / [路线图](ROADMAP.zh-CN.md) · [Changelog](../CHANGELOG.md)
 
+## v1.2.8 published — 2027-01-01
+
+[v1.2.8](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.8) was published at 2027-01-01T10:44:46Z by the workflow's own publish step. A GitHub API read on 2027-01-01 at about 10:45 UTC shows that it is not a draft or pre-release and is the GitHub Latest release. The release body equals the [Changelog, v1.2.8](../CHANGELOG.md#v128--2027-01-01) section as extracted by `tools/release/extract_release_notes.py`. It was cut from tag `v1.2.8` at commit `95f891b26c5317ce280d6ad9807190febf515937`, the release PR [#843](https://github.com/freefrank/LostOdysseyRecomp/pull/843) squash. The previous release is v1.2.3, published 2026-12-20T11:40:52Z at `541290a6`.
+
+The publish job runs in the `release` environment; the approval was given on the maintainer's request to release, before publish.
+
+The release run is GitHub Actions run [53124398461](https://github.com/freefrank/LostOdysseyRecomp/actions/runs/53124398461), `Release` on tag `v1.2.8`. Every job succeeded. The release has the same six packages as v1.2.3. No build-only rehearsal of the release workflow was run. The Android APK workflow was run once on the release branch before tagging (run [53123488956](https://github.com/freefrank/LostOdysseyRecomp/actions/runs/53123488956), success).
+
+Changes since v1.2.3 (the [Changelog, v1.2.8](../CHANGELOG.md#v128--2027-01-01) section is the release body):
+
+- A repeated partial EDRAM clear is owed only once, which raises the frame rate in crowded towns with Vulkan: PR [#837](https://github.com/freefrank/LostOdysseyRecomp/pull/837), issue [#694](https://github.com/freefrank/LostOdysseyRecomp/issues/694) (closed).
+- Direct3D 12 keeps geometry in video memory and batches query resolves: PR [#838](https://github.com/freefrank/LostOdysseyRecomp/pull/838), issue [#694](https://github.com/freefrank/LostOdysseyRecomp/issues/694).
+- No duplicate Disc 1 detection when scanning around an existing install: PR [#830](https://github.com/freefrank/LostOdysseyRecomp/pull/830), issue [#784](https://github.com/freefrank/LostOdysseyRecomp/issues/784) (closed).
+- A cutscene video that cannot be opened no longer crashes the game: PR [#839](https://github.com/freefrank/LostOdysseyRecomp/pull/839), issue [#834](https://github.com/freefrank/LostOdysseyRecomp/issues/834).
+- Achievements are reported to RecompLauncher: PR [#840](https://github.com/freefrank/LostOdysseyRecomp/pull/840), issue [#835](https://github.com/freefrank/LostOdysseyRecomp/issues/835).
+- Extended HDR scenes decode up to white with the sRGB curve: PR [#748](https://github.com/freefrank/LostOdysseyRecomp/pull/748), issue [#744](https://github.com/freefrank/LostOdysseyRecomp/issues/744).
+- Launcher manifest: what Play opens and what the PC needs: PR [#833](https://github.com/freefrank/LostOdysseyRecomp/pull/833).
+- The default HDR paper white was raised to 300 nits by PR [#841](https://github.com/freefrank/LostOdysseyRecomp/pull/841) and set back to 203 by PR [#842](https://github.com/freefrank/LostOdysseyRecomp/pull/842) before the release. The shipped default is 203, unchanged from v1.2.3.
+
+Open after this release, as read from the GitHub API on 2027-01-01: issue [#834](https://github.com/freefrank/LostOdysseyRecomp/issues/834), issue [#835](https://github.com/freefrank/LostOdysseyRecomp/issues/835) and issue [#744](https://github.com/freefrank/LostOdysseyRecomp/issues/744), each waiting for the reporter. Issues [#694](https://github.com/freefrank/LostOdysseyRecomp/issues/694) and [#784](https://github.com/freefrank/LostOdysseyRecomp/issues/784) are closed.
+
+Assets, as listed by the GitHub release API on 2027-01-01 (size and the SHA-256 digest GitHub reports). All six public links answered HTTP 200 with the same size.
+
+| Asset | Bytes | SHA-256 |
+|---|---:|---|
+| `LostOdysseyRecomp-windows-x64-v1.2.8.zip` | 154,771,209 | `de229733a0b072427214e176de1653553207fe54334b55f61b36485107b719f7` |
+| `LostOdysseyRecomp-linux-x64-v1.2.8.AppImage` | 89,160,184 | `22791cfb85e7bfea1fecd91bcbf0a6c9c2140e2dca2aa63a7aa56ff70ec7bca4` |
+| `LostOdysseyRecomp-linux-x64-v1.2.8.flatpak` | 56,927,432 | `886cf5712814dce475944d0c3d8e72c759563b8f2274532879eb7f2180e6e850` |
+| `LostOdysseyRecomp-linux-x64-v1.2.8.tar.gz` | 88,553,684 | `6d489a97bde0fb3c4a774878bf3a14b575ce7207c49e18a3fa9d15608c764ac9` |
+| `LostOdysseyRecomp-android-arm64-v1.2.8.apk` | 47,707,251 | `e0b5b8058f141511a2cb16a28601ecb07f1a18e27a0b460bdeb792cf80fb5db1` |
+| `LostOdysseyRecomp-macos-arm64-v1.2.8.dmg` | 65,752,828 | `5adcf13989543e389feaa2792dd3396d07e4895ce45b69fd780ae22422188966` |
+
+Validation: local checks with the CI-built packages before publication, which have the same SHA-256 as the published files. The Windows zip ran on Windows, loaded a save in Uhra Main Street and rendered it without `[error]` lines: Vulkan on RX 9070 XT, Vulkan on RTX 5080, and Direct3D 12 on RX 9070 XT. The APK has an intact archive and the same signing certificate as v1.2.3; it was not installed on a device.
+
+Limits: no Linux, macOS or Android device run with these packages. PR [#748](https://github.com/freefrank/LostOdysseyRecomp/pull/748) (HDR) was not viewed on an HDR display. PR [#840](https://github.com/freefrank/LostOdysseyRecomp/pull/840) was not tested with the real RecompLauncher, only a stand-in. Known and pre-existing: the debug teleport to the map the player is already in crashes with a null pointer read (guest lr 0x82B58780) in both v1.2.3 and v1.2.8.
+
+Acceptance: none. The maintainer has not accepted v1.2.8. Publication is not acceptance ([Issues and acceptance](#issues-and-acceptance)).
+
 ## v1.2.3 published — 2026-12-20
 
 [v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) was published at 2026-12-20T11:40:52Z by the workflow's own publish step. A GitHub API read on 2026-12-20 at about 11:42 UTC shows that it is not a draft or pre-release and is the GitHub Latest release. The release body equals the [Changelog, v1.2.3](../CHANGELOG.md#v123--2026-12-20) section as extracted by `tools/release/extract_release_notes.py`. It was cut from tag `v1.2.3` at commit `541290a6`, the release PR [#828](https://github.com/freefrank/LostOdysseyRecomp/pull/828) squash. The previous release is v1.2.0, published 2026-11-25T11:29:34Z at `4d1c34b4`.
