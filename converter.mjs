@@ -5,6 +5,8 @@ const BLOCK = 4096;
 const FANOUT = 170;
 const END = 0xffffff;
 const encoder = new TextEncoder();
+// An FTP copy in text mode drops the CR from every CRLF, which breaks the hashes (#845).
+const DAMAGED = 'This save file is damaged. Copy it from the console again. If you use FTP, set the transfer type to Binary first.';
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -21,8 +23,7 @@ const u24le = bytes => bytes[0] + bytes[1] * 256 + bytes[2] * 65536;
 async function extractConsoleSave(bytes, slot) {
   const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   function range(offset, size) {
-    check(Number.isSafeInteger(offset) && offset >= 0 && size >= 0 && offset + size <= bytes.length,
-      'The console save is truncated or contains an out-of-range block.');
+    check(Number.isSafeInteger(offset) && offset >= 0 && size >= 0 && offset + size <= bytes.length, DAMAGED);
     return bytes.subarray(offset, offset + size);
   }
   function u32(offset) { range(offset, 4); return data.getUint32(offset); }
@@ -33,8 +34,7 @@ async function extractConsoleSave(bytes, slot) {
   const headerSize = u32(0x340);
   check(headerSize >= 0x971a && headerSize <= 1024 * 1024, 'Unsupported console save header.');
   const base = Math.ceil(headerSize / BLOCK) * BLOCK;
-  check(equal(await digest('SHA-1', range(0x344, base - 0x344)), range(0x32c, 20)),
-    'The console save header failed its integrity check.');
+  check(equal(await digest('SHA-1', range(0x344, base - 0x344)), range(0x32c, 20)), DAMAGED);
   check(u32(0x3a9) === 0 && u32(0x39d) <= 1, 'Only single-file STFS saves are supported.');
   const volume = range(0x379, 0x24);
   check(volume[0] === 0x24 && volume[1] === 0, 'Unsupported STFS volume descriptor.');
@@ -83,7 +83,7 @@ async function extractConsoleSave(bytes, slot) {
       expected = record.subarray(0, 20);
     }
     const value = range(offset + active * BLOCK, BLOCK);
-    check(equal(await digest('SHA-1', value), expected), 'A save hash table failed its integrity check.');
+    check(equal(await digest('SHA-1', value), expected), DAMAGED);
     tables.set(key, value);
     return value;
   }
@@ -100,7 +100,7 @@ async function extractConsoleSave(bytes, slot) {
       const record = hashTable.subarray((number % FANOUT) * 24, (number % FANOUT + 1) * 24);
       check(record[20] & 0x80, 'Save refers to an unallocated block.');
       const block = range(offset, BLOCK);
-      check(equal(await digest('SHA-1', block), record.subarray(0, 20)), 'A save data block failed its integrity check.');
+      check(equal(await digest('SHA-1', block), record.subarray(0, 20)), DAMAGED);
       output.set(block, index * BLOCK);
       number = record[21] * 65536 + record[22] * 256 + record[23];
     }
