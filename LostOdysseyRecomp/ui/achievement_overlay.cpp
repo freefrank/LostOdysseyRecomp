@@ -3,6 +3,7 @@
 #include "achievement_toast.h"
 #include "text_raster.h"
 #include <achievements/achievements.h>
+#include <achievements/launcher_client.h>
 #include <apu/audio.h>
 #include <kernel/io/file_system.h>
 #include <os/logger.h>
@@ -89,7 +90,7 @@ const Image* Update(uint32_t outputWidth, uint32_t outputHeight) {
         const auto id = achievements::NextAnnouncement();
         if (!id) return nullptr;
         const auto config = settings::GetConfig();
-        if (!config.achievementNotifications) return nullptr;
+        if (!config.achievementNotifications || achievements::launcher::ShowsToasts()) return nullptr;
         Toast toast;
         toast.id = *id;
         toast.info = achievements::Find(*id);

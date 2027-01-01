@@ -4,7 +4,8 @@
   "name": "Lost Odyssey Recomp",
   "repo": "freefrank/LostOdysseyRecomp",
   "start": {
-    "program": ["LostOdysseyRecomp.exe"]
+    "program": ["LostOdysseyRecomp.exe"],
+    "opens": "game"
   },
   "config": [
     {
@@ -649,7 +650,7 @@
         {"label": "350 nits", "set": {"hdr_paper_white_nits": "350"}},
         {"label": "400 nits", "set": {"hdr_paper_white_nits": "400"}}
       ],
-      "defaults": {"hdr_paper_white_nits": "203"},
+      "defaults": {"hdr_paper_white_nits": "300"},
       "when": {"hdr": "1"}
     },
     {
@@ -666,7 +667,7 @@
       "id": "hdr_peak",
       "label": "HDR manual peak",
       "choices": [
-        {"label": "203 nits", "set": {"hdr_peak_nits": "203"}},
+        {"label": "300 nits", "set": {"hdr_peak_nits": "300"}},
         {"label": "400 nits", "set": {"hdr_peak_nits": "400"}},
         {"label": "600 nits", "set": {"hdr_peak_nits": "600"}},
         {"label": "800 nits", "set": {"hdr_peak_nits": "800"}},
@@ -723,5 +724,14 @@
     "label": "Importing Lost Odyssey discs and DLC",
     "done": ["{install}/game/disc1/default.xex"],
     "keeps_copy": true
+  },
+  "system": {
+    "windows": {
+      "minimum": { "os": "Windows x64", "cpu": "a CPU with AVX" }
+    },
+    "macos": {
+      "version": "15",
+      "minimum": { "os": "macOS 15 or later", "cpu": "Apple Silicon Mac" }
+    }
   }
 }

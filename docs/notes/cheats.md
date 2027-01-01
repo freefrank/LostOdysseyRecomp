@@ -80,11 +80,15 @@ maxima, EXP progress, and item/material quantities are **big-endian float32**;
 gold and party IDs are big-endian u32; equipped IDs are big-endian u16;
 learned flags are bytes. Learned writes OR `0x80`, retaining other bits.
 
-The CT's learned-skill rows contain disagreements (including Mack offsets) and
-unknown `N/A`/`?` labels. Only the **161 named rows whose relative offset and
-name agree across all nine characters** are enabled. Excluded rows are not
-silently corrected, and "learn known skills" does not mean every game skill.
-Generate a local exclusion report and verify the catalog without modifying it:
+The converted CT has eleven Mack skill rows at wrong offsets (#755). The importer
+corrects exactly those rows from WAZAAAAA's original Xenia table (eeb96f9,
+2024-07-15, SHA-256
+`50c3f4dbbb5005760a40f2354dcf202d7bfcdaac13ec27c50ca1e4d10e9f7572`) and rejects
+any other input; `--reference-table` rechecks every row against that file. All
+**172 offsets** then agree across the nine characters. Unknown `N/A`/`?` rows and
+other disagreements stay excluded. The table has two entries named Ultimate Hit
+(IDs `0x1C` and `0xD4`); both are kept and labelled by ID.
+Generate an exclusion/correction report and verify the catalog:
 
 ```sh
 python tools/cheats/import_ct_catalog.py /path/to/LostOdysseyRecomp_v1.4.CT \

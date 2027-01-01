@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <achievements/launcher_client.h>
 #include <os/logger.h>
 #include "no_encounters.h"
 #include "battle_tour.h"
@@ -97,7 +98,10 @@ PPC_FUNC(sub_829E3268)
     // A tour draw and Encounter Every Step bypass this counter entirely.
     if (rate == settings::EncounterRate::None ||
         (rate == settings::EncounterRate::Half && (halfDraws.fetch_add(1, std::memory_order_relaxed) & 1) == 0))
+    {
         ctx.r3.u64 = 0;
+        achievements::launcher::Cheated();
+    }
 }
 
 // Encounter Every Step: satisfy the distance and step-count conditions before
@@ -124,6 +128,7 @@ PPC_FUNC(sub_829E3048)
         return;
     }
 
+    achievements::launcher::Cheated();
     const uint32_t walked = PPC_LOAD_U32(player + 1616);
     const uint32_t threshold = PPC_LOAD_U32(Encounter + 564);
     const uint32_t distance = PPC_LOAD_U32(Encounter + 580);

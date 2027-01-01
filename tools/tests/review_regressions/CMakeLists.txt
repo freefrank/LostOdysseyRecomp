@@ -44,6 +44,7 @@ lo_review_test(LoDebugOverlayTest debug_overlay_test.cpp "${LO_RUNTIME}/debug/me
 lo_review_test(LoDebugMenuInteractionTest debug_menu_interaction_test.cpp "${LO_RUNTIME}/debug/menu_overlay.cpp")
 lo_review_test(LoSoftResetTest soft_reset_test.cpp)
 lo_review_test(LoAudioCallbackTest audio_callback_test.cpp)
+lo_review_test(LoCutsceneSyncTest cutscene_sync_test.cpp)
 lo_review_test(LoFramePacerTest frame_pacer_test.cpp)
 lo_review_test(LoPresentationProgressTest presentation_progress_test.cpp)
 lo_review_test(LoLoadingStateTest loading_state_test.cpp)
@@ -73,6 +74,9 @@ lo_review_test(LoShaderPreparationRequestTest shader_preparation_request_test.cp
 lo_review_test(LoShadowResolutionTest shadow_resolution_test.cpp)
 # Deferred EDRAM clears: queue rules, execution points, same pixels as clearing at once.
 lo_review_test(LoPendingClearTest pending_clear_test.cpp)
+# Achievements reported to RecompLauncher over its local pipe or socket.
+lo_review_test(LoLauncherClientTest launcher_client_test.cpp "${LO_RUNTIME}/achievements/launcher_client.cpp"
+    "${LO_RUNTIME}/discord/ipc_transport.cpp")
 # Startup shader-pack download: index, selection, asset URLs, decline record.
 lo_review_test(LoShaderPackIndexTest shader_pack_index_test.cpp "${LO_RUNTIME}/updater/shader_pack_index.cpp")
 # GPU-stopped dialog: AMD driver-upscaling hint and the DirectX 12 offer at boot.

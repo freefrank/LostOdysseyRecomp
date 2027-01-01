@@ -162,6 +162,7 @@ struct UIState : InstallerSessionState
 
     // Scan result
     std::filesystem::path selectedSource;
+    std::vector<std::filesystem::path> scanSources;
     std::atomic<bool> isScanning{ false };
     int reviewSelectedIndex = 0;
     int reviewScrollOffset = 0;
@@ -403,17 +404,18 @@ InstallerResult ShowInstallerUI(const std::filesystem::path& executableDirectory
         state.isScanning = true;
         state.cancelRequested = false;
         // Several picked disc images share a folder; the review names that.
+        state.scanSources = srcPaths;
         state.selectedSource = srcPaths.size() == 1 ? srcPaths.front() : srcPaths.front().parent_path();
         state.BeginScan();
 
         if (workerThread.joinable()) workerThread.join();
 
-        workerThread = std::thread([&state, srcPaths]() {
+        workerThread = std::thread([&state, srcPaths, destination = state.selectedDest]() {
             UIState::WorkerEvent event;
             try
             {
                 event.type = UIState::WorkerEvent::Type::ScanFinished;
-                event.scan = ScanContent(srcPaths, [&state] { return state.cancelRequested.load(); });
+                event.scan = ScanContent(srcPaths, [&state] { return state.cancelRequested.load(); }, destination);
             }
             catch (const Error& err)
             {
@@ -563,10 +565,9 @@ InstallerResult ShowInstallerUI(const std::filesystem::path& executableDirectory
         }
         cancelNewFolder();
         state.currentDestBrowse = created.path;
-        state.selectedDest = created.path;
         state.destFocusOnRoots = false;
         refreshDestList();
-        state.destStatus = "Folder created and selected. Select this destination to continue.";
+        state.destStatus = "Folder created. Select this destination to continue.";
         state.destStatusError = false;
     };
 
@@ -705,7 +706,11 @@ InstallerResult ShowInstallerUI(const std::filesystem::path& executableDirectory
         }
         else if (state.screen == ScreenState::BrowseDest)
         {
-            state.selectedDest = state.currentDestBrowse;
+            if (state.selectedDest != state.currentDestBrowse)
+            {
+                state.selectedDest = state.currentDestBrowse;
+                startScan(state.scanSources);
+            }
             state.screen = ScreenState::ReviewDiscs;
         }
     };
@@ -1565,7 +1570,7 @@ InstallerResult ShowInstallerUI(const std::filesystem::path& executableDirectory
                         ui::DrawString(renderer, 220, rowY, d.edition, secondary.r, secondary.g, secondary.b, 255, 1.0f);
                         ui::DrawString(renderer, 400, rowY, std::to_string(d.files), primary.r, primary.g, primary.b, 255, 1.0f);
                         ui::DrawString(renderer, 500, rowY, FormatBytes(d.bytes), primary.r, primary.g, primary.b, 255, 1.0f);
-                        ui::DrawString(renderer, 650, rowY, d.edition, status.r, status.g, status.b, 255, 1.0f);
+                        ui::DrawString(renderer, 650, rowY, d.alreadyInstalled ? "Already installed" : d.edition, status.r, status.g, status.b, 255, 1.0f);
                     }
                     else
                     {

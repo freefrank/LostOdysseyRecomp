@@ -8,6 +8,28 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 
 ### English
 
+- Fixed very low frame rates in towns with many people and dynamic shadows on, most of all on AMD graphics cards (#694).
+- Direct3D 12 runs much faster in crowded places. This needs Windows 11 24H2 or later, a graphics card with at least 8 GB and Resizable BAR turned on.
+- The importer no longer reports Disc 1 twice when the folder you scan also holds your installed game (#784).
+- A cutscene video that cannot be opened no longer crashes the game; the story goes on without it (#834).
+- Started from RecompLauncher, achievements you unlock now show up there, along with the ones you already had (#835).
+- HDR starts brighter: the default **HDR paper white** is now 300 nits instead of 203. If you already play in HDR, your value stays; raise it in the graphics settings if the picture looks too dark (#744).
+- HDR: dark parts of a scene are no longer darker than in SDR (#744).
+
+### 简体中文
+
+- 修复开启动态阴影时，人多的城镇里帧率极低的问题，AMD 显卡上最明显（#694）。
+- Direct3D 12 在人多的地方帧率大幅提升。需要 Windows 11 24H2 或更新版本、至少 8 GB 显存的显卡，并开启 Resizable BAR。
+- 扫描的文件夹里同时有已安装的游戏时，导入程序不再提示光盘 1 重复（#784）。
+- 过场影片打不开时，游戏不再崩溃，剧情会继续（#834）。
+- 从 RecompLauncher 启动时，解锁的成就会同步到启动器，之前已解锁的也会一并同步（#835）。
+- HDR 默认更亮：**HDR 参考白**的默认值从 203 nits 改为 300 nits。已经在用 HDR 的玩家会保留原来的值，觉得画面太暗可以在图形设置里调高（#744）。
+- HDR：场景暗部不再比 SDR 更暗（#744）。
+
+## [v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) — 2026-12-20
+
+### English
+
 - Fixed random freezes where the picture stopped while the sound kept playing (#796).
 - Started from RecompLauncher, the game no longer updates itself; the launcher does that (#805).
 - Linux (RecompLauncher): settings, saves and mods now live in the launcher's data folder, so its backups and cloud saves include your saves. Saves, profile and settings from an earlier version are copied there on first start; move mods over yourself. Setup no longer starts over after each update (#804).
@@ -16,7 +38,8 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - Ambient occlusion no longer shows through spell effects and fog, which turned characters white or left their outline in the glow (#740).
 - Fixed the controls staying locked in High Town after the guard at the gate stops you, with the character walking against the closed gate (#785). Saves already stuck there work again.
 - Settings → DLSS model now also offers K, an older and much lighter model for RTX 20 and 30 cards (#807).
-- HDR: dark parts of a scene are no longer darker than in SDR (#744).
+- The skill list in Cheats now includes the eleven skills that were missing, such as Auto Shield, Counter Up and Angel Heart (#755).
+- Voices no longer fall behind the picture in long in-engine cutscenes (#772).
 
 ### 简体中文
 
@@ -28,7 +51,8 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 - 环境光遮蔽不再透过法术特效和雾气显现，角色不会再发白或在光效中露出轮廓（#740）。
 - 修复在富人区被门卫拦下后操作一直锁住、角色对着关闭的大门原地走的问题（#785）。已经卡在那里的存档也能继续玩。
 - 设置 → DLSS 模型新增 K：较旧但轻得多，适合 RTX 20/30 系显卡（#807）。
-- HDR：场景暗部不再比 SDR 更暗（#744）。
+- Cheats 的技能列表补上了缺少的 11 个技能，例如 Auto Shield、Counter Up 和 Angel Heart（#755）。
+- 较长的即时演算过场中，语音不再逐渐落后于画面（#772）。
 
 ## [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) — 2026-11-25
 

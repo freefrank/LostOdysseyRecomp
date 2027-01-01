@@ -84,6 +84,8 @@ struct InstallerSessionState
     {
         scanResult = std::move(scan);
         selected.assign(ReviewActionStart(scanResult), true);
+        for (size_t i = 0; i < scanResult.discs.size(); ++i)
+            selected[i] = !scanResult.discs[i].alreadyInstalled;
         scanError.clear();
         scanReady = true;
     }

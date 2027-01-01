@@ -59,6 +59,24 @@ void QueueRules()
     z.Record(DepthOp(true, false, -0.0f, 0, {{2, 0, 4, 2}}), 16, 8);
     assert(z.Size() == 2);
 
+    // A repeated partial clear is owed once, also between clears of another value.
+    const std::vector<Rect> tiles{{0, 0, 4, 2}, {8, 2, 16, 4}};
+    Queue again;
+    for (int i = 0; i < 70; ++i) again.Record(DepthOp(true, false, 1.0f, 0, tiles), 16, 8);
+    assert(again.Size() == 1 && again.Ops()[0].rects == tiles);
+    for (int i = 0; i < 70; ++i) {
+        again.Record(DepthOp(true, false, 0.75f, 0, tiles), 16, 8);
+        again.Record(DepthOp(true, false, 1.0f, 0, tiles), 16, 8);
+    }
+    assert(again.Size() == 1 && again.Ops()[0].depth == 1.0f && again.Ops()[0].rects == tiles);
+    // Only what the newer clear covers goes, and only in its own aspects.
+    again.Record(DepthOp(true, false, 0.5f, 0, {{0, 0, 6, 2}}), 16, 8);
+    assert(again.Size() == 2 && again.Ops()[0].rects == std::vector<Rect>{tiles[1]});
+    Queue both;
+    both.Record(DepthOp(true, true, 1.0f, 7, tiles), 16, 8);
+    both.Record(DepthOp(true, false, 0.0f, 0, tiles), 16, 8);
+    assert(both.Size() == 2 && both.Ops()[0].rects == tiles);
+
     // Fitting a pass: whole clears need the render area to be the texture;
     // rectangles must lie inside the render area.
     Queue f;

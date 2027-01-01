@@ -435,6 +435,45 @@ std::string IdentifyDisc(const ExecutionInfo& info)
     return {};
 }
 
+// Review and import use the same identity check without rescanning installed archives.
+ExecutionInfo ReadInstalledDisc(const std::filesystem::path& slot)
+{
+    if (IsSymlinkOrReparse(slot)) throw Error("Disc destination is a link: " + slot.string());
+    const auto path = slot / "default.xex";
+    std::error_code ec;
+    if (IsSymlinkOrReparse(path) || !std::filesystem::is_regular_file(path, ec))
+        throw Error("Retained disc XEX is missing or invalid: " + slot.string());
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size < 24 || size > 32 * 1024 * 1024)
+        throw Error("Retained disc XEX is missing or invalid: " + slot.string());
+    std::vector<uint8_t> bytes(static_cast<size_t>(size));
+    std::ifstream input(path, std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size)))
+        throw Error("Could not read retained disc XEX: " + slot.string());
+    auto info = ParseExecution(bytes);
+    if (info.title != "4D5307FA" || info.discs != 4)
+        throw Error("Retained disc XEX has incompatible title or disc count: " + slot.string());
+    return info;
+}
+
+bool MatchesInstalledDisc(const std::filesystem::path& destination, const DiscInfo& source)
+{
+    if (destination.empty()) return false;
+    const auto slot = destination / ("disc" + std::to_string(source.disc));
+    std::error_code ec;
+    if (!std::filesystem::is_directory(slot, ec)) return false;
+    try
+    {
+        const auto installed = ReadInstalledDisc(slot);
+        return installed.disc == source.disc && IdentifyDisc(installed) == source.edition;
+    }
+    catch (const Error&)
+    {
+        // Keep a valid replacement selected when the installed XEX is damaged.
+        return false;
+    }
+}
+
 // PrepareDisc parses the execution metadata for any source kind (Folder, ISO, GOD).
 DiscInfo PrepareDisc(const std::filesystem::path& path,
                     std::optional<Kind> explicitKind,
@@ -662,7 +701,8 @@ ExtractedDlc ReadExtractedDlc(const std::filesystem::path& dir, const Cancelled&
 }
 
 DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& paths,
-                                    const Cancelled& cancelled = {})
+                                    const Cancelled& cancelled = {},
+                                    const std::filesystem::path& destination = {})
 {
     auto cancelCheck = [&]() {
         if (cancelled && cancelled())
@@ -716,6 +756,9 @@ DiscoveredSources DiscoverAllSources(const std::vector<std::filesystem::path>& p
         {
             if (std::filesystem::is_directory(task.path, ec))
             {
+                if (!task.direct && !destination.empty() &&
+                    std::filesystem::equivalent(task.path, destination, ec))
+                    continue;
                 std::vector<std::filesystem::path> children;
                 for (const auto& entry : std::filesystem::directory_iterator(task.path, ec))
                 {
@@ -1055,9 +1098,10 @@ std::vector<std::filesystem::path> Discover(const std::filesystem::path& path)
     return sources;
 }
 
-ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled)
+ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const Cancelled& cancelled,
+                        const std::filesystem::path& destination)
 {
-    auto discovered = DiscoverAllSources(paths, cancelled);
+    auto discovered = DiscoverAllSources(paths, cancelled, destination);
     ContentScan scanResult;
     scanResult.rejected = discovered.rejected;
 
@@ -1071,6 +1115,7 @@ ContentScan ScanContent(const std::vector<std::filesystem::path>& paths, const C
         {
             std::vector<Entry> entries;
             DiscInfo info = PrepareDisc(candidate, kind, entries, true, cancelled);
+            info.alreadyInstalled = MatchesInstalledDisc(destination, info);
             scanResult.discs.push_back(info);
         }
         catch (const Error& err)
@@ -1324,23 +1369,8 @@ static InstallResult ImportContentImpl(const ContentScan& selection,
             if (!emptySlot && std::filesystem::exists(existing, ec) &&
                 std::none_of(selection.discs.begin(), selection.discs.end(), [n](const DiscInfo& disc) { return disc.disc == n; }))
             {
-                if (IsSymlinkOrReparse(existing)) throw Error("Disc destination is a link: " + existing.string());
-                // Retained discs only need an edition-compatible XEX identity;
-                // do not require a second complete scan of installed resources.
-                const auto xexPath = existing / "default.xex";
-                if (IsSymlinkOrReparse(xexPath) || !std::filesystem::is_regular_file(xexPath, ec) ||
-                    std::filesystem::file_size(xexPath, ec) > 32 * 1024 * 1024)
-                    throw Error("Retained disc XEX is missing or invalid: " + existing.string());
-                std::ifstream xex(xexPath, std::ios::binary);
-                std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(xex)), {});
-                if (bytes.empty() || bytes.size() > 32 * 1024 * 1024) throw Error("Retained disc XEX is missing or invalid: " + existing.string());
-                auto info = ParseExecution(bytes);
-                if (info.title != "4D5307FA" || info.discs != 4)
-                    throw Error("Retained disc XEX has incompatible title or disc count: " + existing.string());
-                const auto edition = IdentifyDisc(info);
-                DiscInfo installed;
-                installed.disc = info.disc; installed.edition = edition;
-                if (installed.disc != n || installed.edition != targetEdition)
+                const auto installed = ReadInstalledDisc(existing);
+                if (installed.disc != n || IdentifyDisc(installed) != targetEdition)
                     throw Error("Cannot mix Europe/Asia and USA/Europe discs in one installation");
                 retainedDiscs.push_back(existing);
             }

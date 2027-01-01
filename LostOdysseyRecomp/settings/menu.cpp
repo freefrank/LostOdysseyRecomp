@@ -2281,7 +2281,7 @@ void PointerDrag(float x, float y, bool held)
         return;
     }
     if (!held || !calibrationOpen.load() || y < 540 || y >= 595) return;
-    uint32_t paperWhite = 203;
+    uint32_t paperWhite = 300;
     {
         std::lock_guard lock(snapshotMutex);
         paperWhite = snapshot.calibration.paperWhiteNits;

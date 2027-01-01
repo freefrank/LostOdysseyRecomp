@@ -65,6 +65,24 @@ both `key=value` and `key = value`, including CRLF files. Numeric values are per
 [`settings/config.h`](../LostOdysseyRecomp/settings/config.h), not translated labels. Keep the
 profile synchronized with [`settings/config.cpp`](../LostOdysseyRecomp/settings/config.cpp).
 
+## Achievements
+
+The launcher starts the game with `RL_SESSION`, the name of a local pipe (Windows) or socket
+(Linux). [`achievements/launcher_client.cpp`](../LostOdysseyRecomp/achievements/launcher_client.cpp)
+connects to it and speaks the [Recomp Achievements channel](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md):
+
+- `hello`, then `native_list` with the 36 achievements in English from the player's own copy, since the
+  launcher cannot read the encrypted XEX.
+- The ones already in `profile/achievements.ini`, marked `earlier`. The launcher keeps those as Casual.
+- `native` for each achievement the game awards, also one earned in an earlier session.
+- `save_loaded` when a save is loaded (not when the slots are listed or written), and `casual` once a
+  debug-menu cheat takes effect: inventory and character edits, EXP ×2, encounter changes, saving
+  anywhere, forced victory, teleport and map jump. Fast-forward does not count as one.
+
+While the launcher shows the unlocks itself (`quiet`), the game's own notification stays hidden.
+Without `RL_SESSION` none of this runs. The project's C library is not linked: it needs the rcheevos
+sources for memory rules, which this game has no use for. `LoLauncherClientTest` checks the lines sent.
+
 ## Headless setup command
 
 ```text

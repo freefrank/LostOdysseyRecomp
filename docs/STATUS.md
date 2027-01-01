@@ -2,6 +2,50 @@
 
 [Documentation](README.md) · [Roadmap](ROADMAP.md) / [路线图](ROADMAP.zh-CN.md) · [Changelog](../CHANGELOG.md)
 
+## v1.2.3 published — 2026-12-20
+
+[v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) was published at 2026-12-20T11:40:52Z by the workflow's own publish step. A GitHub API read on 2026-12-20 at about 11:42 UTC shows that it is not a draft or pre-release and is the GitHub Latest release. The release body equals the [Changelog, v1.2.3](../CHANGELOG.md#v123--2026-12-20) section as extracted by `tools/release/extract_release_notes.py`. It was cut from tag `v1.2.3` at commit `541290a6`, the release PR [#828](https://github.com/freefrank/LostOdysseyRecomp/pull/828) squash. The previous release is v1.2.0, published 2026-11-25T11:29:34Z at `4d1c34b4`.
+
+The publish job runs in the `release` environment; the approval was given on the maintainer's request to release, before publish.
+
+The release run is GitHub Actions run [50618276550](https://github.com/freefrank/LostOdysseyRecomp/actions/runs/50618276550), `Release` on tag `v1.2.3`. Every job succeeded. The release has the same six packages as v1.2.0. No build-only rehearsal was run for this release.
+
+Changes since v1.2.0 (the [Changelog, v1.2.3](../CHANGELOG.md#v123--2026-12-20) section is the release body):
+
+- Occlusion queries whose batch completes before END, which caused random freezes with sound still playing: PR [#819](https://github.com/freefrank/LostOdysseyRecomp/pull/819), issue [#796](https://github.com/freefrank/LostOdysseyRecomp/issues/796).
+- The update check is skipped when RecompLauncher runs the game: PR [#805](https://github.com/freefrank/LostOdysseyRecomp/pull/805).
+- Linux RecompLauncher players' data is kept in `RECOMPLAUNCHER_DATA`: PR [#804](https://github.com/freefrank/LostOdysseyRecomp/pull/804).
+- The importer finds discs near folders with many other files: PR [#820](https://github.com/freefrank/LostOdysseyRecomp/pull/820), issue [#747](https://github.com/freefrank/LostOdysseyRecomp/issues/747).
+- Glow around lights stays smooth above 720p: PR [#822](https://github.com/freefrank/LostOdysseyRecomp/pull/822), issue [#773](https://github.com/freefrank/LostOdysseyRecomp/issues/773).
+- Ambient occlusion is applied before fog and effects: PR [#824](https://github.com/freefrank/LostOdysseyRecomp/pull/824), issue [#740](https://github.com/freefrank/LostOdysseyRecomp/issues/740).
+- The player is freed when a scripted walk is blocked (High Town): PR [#825](https://github.com/freefrank/LostOdysseyRecomp/pull/825), issue [#785](https://github.com/freefrank/LostOdysseyRecomp/issues/785).
+- DLSS model K: PR [#826](https://github.com/freefrank/LostOdysseyRecomp/pull/826), issue [#807](https://github.com/freefrank/LostOdysseyRecomp/issues/807).
+- Eleven missing skills in the Cheats list: PR [#756](https://github.com/freefrank/LostOdysseyRecomp/pull/756), issue [#755](https://github.com/freefrank/LostOdysseyRecomp/issues/755).
+- Voices keep time with the picture in long in-engine cutscenes: PR [#827](https://github.com/freefrank/LostOdysseyRecomp/pull/827), issue [#772](https://github.com/freefrank/LostOdysseyRecomp/issues/772).
+
+Two PRs in the range are not in the Changelog section, so the release body does not describe them: PR [#821](https://github.com/freefrank/LostOdysseyRecomp/pull/821) (diagnostics that log the draws the GPU had not finished when it stops, for issue [#782](https://github.com/freefrank/LostOdysseyRecomp/issues/782)) and PR [#823](https://github.com/freefrank/LostOdysseyRecomp/pull/823) (a CI note about Discord notifications).
+
+Open after this release, as read from the GitHub API on 2026-12-20: issue [#772](https://github.com/freefrank/LostOdysseyRecomp/issues/772) (waiting for player feedback), issue [#782](https://github.com/freefrank/LostOdysseyRecomp/issues/782) (not fixed; waiting for a new log) and issue [#796](https://github.com/freefrank/LostOdysseyRecomp/issues/796) (open). PR [#748](https://github.com/freefrank/LostOdysseyRecomp/pull/748) (HDR) is not in this release.
+
+Assets, as listed by the GitHub release API on 2026-12-20 (size and the SHA-256 digest GitHub reports; only the Windows zip was downloaded for this record):
+
+| Asset | Bytes | SHA-256 |
+|---|---:|---|
+| `LostOdysseyRecomp-windows-x64-v1.2.3.zip` | 154,746,193 | `5351256cd2ec2cd5e9755d825fb48544ca2cb82f7e4ca19a7b39b33966cc9263` |
+| `LostOdysseyRecomp-linux-x64-v1.2.3.AppImage` | 89,135,608 | `7589e618207d121ca4f4c8f38c858ed4dd777771a76fadc37ee5991ae1edb759` |
+| `LostOdysseyRecomp-linux-x64-v1.2.3.flatpak` | 56,980,128 | `6ae7789c199fe746829e49e2479f7afc8fb8830ada6138662e1a0b2f1b4bf608` |
+| `LostOdysseyRecomp-linux-x64-v1.2.3.tar.gz` | 88,537,307 | `6f790bf2e8f3e8b2d77747dd3ac088c3ff47004106c1ac8ca6c00303fb91a7ed` |
+| `LostOdysseyRecomp-android-arm64-v1.2.3.apk` | 47,698,043 | `b79fe833d00e7dd07ddbdb4f6a8479dacab1d1ffa039585eff2b6dd942da11fc` |
+| `LostOdysseyRecomp-macos-arm64-v1.2.3.dmg` | 65,711,171 | `17eeec6bb32349068f0ac877f2745b700f1bc77e660e12a9b970829795eba1f4` |
+
+Validation: CI on PR [#828](https://github.com/freefrank/LostOdysseyRecomp/pull/828) passed. For #827, source builds on Windows (RX 9070 XT, Direct3D 12) were run in one in-engine cutscene (rt058, 278 s). With a forced 0.4 s audio stall the voices were 0.02–0.04 s off to the end; an 8 s pause and 120 s at 4x fast-forward also stayed in time. Only that one scene was measured, and Android was not. These checks ran on source builds, not on the published packages.
+
+The published Windows zip was downloaded, matched the SHA-256 above and was started once on Windows (RX 9070 XT, Direct3D 12): it logged version 1.2.3 at `541290a6`, loaded a save into Port of Numara and rendered for a few seconds.
+
+Limits: the Linux, Android and macOS packages were not run, and the Windows package was not played beyond that start.
+
+Acceptance: none. The maintainer has not accepted v1.2.3. Publication is not acceptance ([Issues and acceptance](#issues-and-acceptance)).
+
 ## v1.2.0 published — 2026-11-25
 
 [v1.2.0](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.0) was published at 2026-11-25T11:29:34Z by the workflow's own publish step. A GitHub API read on 2026-11-25 at about 11:31 UTC shows that it is not a draft or pre-release and is the GitHub Latest release. The release body matches the [Changelog, v1.2.0](../CHANGELOG.md#v120--2026-11-25) section; `tools/release/extract_release_notes.py` gives the same text except for a trailing blank line. It was cut from tag `v1.2.0` at commit `4d1c34b4`, the release PR [#800](https://github.com/freefrank/LostOdysseyRecomp/pull/800) squash. The previous release is v1.1.0, published 2026-10-26T01:12:52Z at `fcfda131`.

@@ -48,6 +48,7 @@ std::filesystem::path SettingsPath() { return "settings.ini"; }
 #define LOG_WARNING(...) ((void)0)
 #define LOG_NOTICE(...) ((void)0)
 namespace os::logger { void SetDebugLog(bool) {} }
+namespace achievements::launcher { void Cheated() {} }
 namespace settings { void LogSettingsSaved(const Config&) {} }
 
 // The guest body is a controlled stub; the compiled wrappers and config

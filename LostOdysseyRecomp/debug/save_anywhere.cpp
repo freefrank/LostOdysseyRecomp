@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <achievements/launcher_client.h>
 #include <os/logger.h>
 #include "save_anywhere.h"
 #include "menu_animations.h"
@@ -71,6 +72,7 @@ namespace
         const bool allow = Requested().load(std::memory_order_relaxed) && (flags & Visible) && !PartySplit(base);
         lastWritten = (flags & ~Enabled) | (allow ? Enabled : originalEnabled);
         PPC_STORE_U32(SaveRow, lastWritten);
+        if (allow && !originalEnabled) achievements::launcher::Cheated();
     }
 }
 
