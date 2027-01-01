@@ -14,6 +14,7 @@ PREAMBLE = r'''
 #include <debug/battle_exp.h>
 #define LOG_INFO(...) ((void)0)
 #define LOG_WARNING(...) ((void)0)
+namespace achievements::launcher { void Cheated() {} }
 struct Reg { union { uint64_t u64 = 0; uint32_t u32; }; };
 struct PPCContext { Reg r3, r4; uint64_t lr = 0, cookie = 0x12345678; };
 #define PPC_FUNC(name) void name(PPCContext& ctx, uint8_t* base)
