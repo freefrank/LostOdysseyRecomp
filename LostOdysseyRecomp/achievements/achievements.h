@@ -22,6 +22,8 @@ struct Icon {
 
 // XexLoader: the SPA resource bytes, copied out of the image.
 void SetTitleData(std::vector<uint8_t> spa);
+// Started by RecompLauncher (RL_SESSION): reports unlocks to it from now on.
+void ConnectLauncher();
 // All achievements in the game's language (English where a text is missing).
 std::vector<Info> List();
 std::optional<Info> Find(uint16_t id);

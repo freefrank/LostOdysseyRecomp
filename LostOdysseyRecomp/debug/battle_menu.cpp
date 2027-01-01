@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <achievements/launcher_client.h>
 #include <os/logger.h>
 #include "battle_menu.h"
 #include "opening_state.h"
@@ -132,6 +133,7 @@ PPC_FUNC(sub_8238A640)
             __imp__sub_82AC6D88(ctx, base);
             ctx = saved;
             state = State::Applied;
+            achievements::launcher::Cheated();
             LOG_INFO("debug menu: entered native victory phase from {} at swap {}", phase, g_presentedSwaps.load());
         }
     }

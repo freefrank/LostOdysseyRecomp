@@ -1,8 +1,10 @@
 #include "achievements.h"
+#include "launcher_client.h"
 #include <modding/mod_api.h>
 #include <os/logger.h>
 #include <os/user_paths.h>
 #include <settings/config.h>
+#include <version.h>
 #include <xdbf_wrapper.h>
 #include <SDL3/SDL.h>
 
@@ -17,6 +19,8 @@
 #include <map>
 #include <mutex>
 #include <sstream>
+
+extern std::atomic<uint32_t> g_presentedSwaps;
 
 namespace achievements {
 namespace {
@@ -208,6 +212,24 @@ void SetTitleData(std::vector<uint8_t> spa) {
     gListBuilt = false;
 }
 
+void ConnectLauncher() {
+    const char* endpoint = std::getenv("RL_SESSION");
+    if (!endpoint || !*endpoint) return;
+    std::lock_guard lock(gMutex);
+    LoadEarnedLocked();
+    launcher::Session session;
+    session.endpoint = endpoint;
+    session.version = lo_version::Source;
+    // In English, like the launcher's other games; secret ones have only the text of an earned one.
+    if (!gSpa.empty())
+        for (const auto& info : XDBFWrapper(gSpa.data(), gSpa.size()).GetAchievements(XDBF_LANGUAGE_ENGLISH))
+            session.titles.push_back({info.ID, info.Name, info.LockedDesc.empty() ? info.UnlockedDesc : info.LockedDesc, uint16_t(info.Score)});
+    for (const auto& [id, time] : gEarned) session.earned.push_back(id);
+    session.frame = [] { return uint64_t(g_presentedSwaps.load(std::memory_order_relaxed)); };
+    session.log = [](const std::string& text) { LOG_NOTICE("{}", text); };
+    launcher::Start(std::move(session));
+}
+
 std::vector<Info> List() {
     std::lock_guard lock(gMutex);
     BuildListLocked();
@@ -225,13 +247,15 @@ std::optional<Info> Find(uint16_t id) {
 void Unlock(uint16_t id) {
     std::lock_guard lock(gMutex);
     LoadEarnedLocked();
-    if (gEarned.contains(id)) return;
     BuildListLocked();
     const auto known = std::find_if(gList.begin(), gList.end(), [&](const Info& info) { return info.id == id; });
     if (known == gList.end() && !gList.empty()) {
         LOG_WARNING("achievements: the game awarded unknown achievement {}", id);
         return;
     }
+    // One earned in an earlier session counts there again: this time it may be Ranked.
+    launcher::Award(id);
+    if (gEarned.contains(id)) return;
     gEarned[id] = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     SaveEarnedLocked();
     gAnnouncements.push_back(id);

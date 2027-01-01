@@ -1,5 +1,6 @@
 #include <os/log_collection.h>
 #include <os/steam_shortcut.h>
+#include <achievements/achievements.h>
 #include <discord/presence.h>
 #include <stdafx.h>
 #include <cpu/guest_thread.h>
@@ -704,6 +705,7 @@ int main(int argc, char* argv[])
     uint32_t entry = XexLoader::Load(gameRoot / "default.xex");
     if (entry == 0)
         return 1;
+    achievements::ConnectLauncher();
 
     // After the update check and before shader preparation: when no installed
     // distribution pack matches the configured renderer, offer the published one.

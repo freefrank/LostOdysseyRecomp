@@ -3,6 +3,7 @@
 #include "xdm.h"
 #include "function.h"
 #include "dlc_content.h"
+#include <achievements/launcher_client.h>
 #include <kernel/io/file_system.h>
 #include <cpu/guest_thread.h>
 #include <hid/hid.h>
@@ -459,6 +460,11 @@ static uint32_t ContentCreate(uint32_t dwUserIndex, const char* szRootName, cons
             if (pdwDisposition)
                 *pdwDisposition = XCONTENT_EXISTING;
             XamRootCreate(szRootName, registry.find(StringHash(pContentData->szFileName))->second.szRoot);
+            // Listing the slots opens every save too; only these modes of the save manager load one.
+            constexpr uint32_t SaveManagerMode = 0x832688F4, Load = 2, Continue = 3;
+            if (pContentData->dwContentType == XCONTENTTYPE_SAVEDATA)
+                if (const uint32_t saveMode = *static_cast<const be<uint32_t>*>(g_memory.Translate(SaveManagerMode)); saveMode == Load || saveMode == Continue)
+                    achievements::launcher::SaveLoaded();
             return ERROR_SUCCESS;
         }
 

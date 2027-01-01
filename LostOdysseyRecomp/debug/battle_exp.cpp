@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <achievements/launcher_client.h>
 #include <os/logger.h>
 #include <settings/config.h>
 #include "battle_exp.h"
@@ -51,6 +52,9 @@ PPC_FUNC(sub_82AC1DC8)
         const uint32_t gain = PPC_LOAD_U32(entry + 4);
         // The retail calculator produces 0..100. Leave unexpected values alone.
         if (gain > 0 && gain <= 100)
+        {
             PPC_STORE_U32(entry + 4, std::min(gain * 2, 100u));
+            achievements::launcher::Cheated();
+        }
     }
 }

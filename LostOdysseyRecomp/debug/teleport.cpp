@@ -1,6 +1,7 @@
 #include <stdafx.h>
 #include "gpu/frame_plan.h"
 #include "gpu/cinematic_bars.h"
+#include <achievements/launcher_client.h>
 #include <kernel/heap.h>
 #include <kernel/memory.h>
 #include <os/logger.h>
@@ -332,6 +333,7 @@ void Tick(PPCContext& ctx, uint8_t* base)
         }
         destination = match->position;
     }
+    achievements::launcher::Cheated();
     // Persistent guest-addressable scratch, independent of the active PPC
     // stack. The game copies this FVector during the synchronous native call.
     static void* vectorMemory = g_userHeap.Alloc(16);
@@ -463,6 +465,7 @@ void MapJumpTick(PPCContext& ctx, uint8_t* base)
     PPC_STORE_U32(descriptor + 8, uint32_t(map.size() + 1));
     const PPCContext saved = ctx;
     LOG_INFO("debug map jump begin target={} engine={:#x}", map, engine);
+    achievements::launcher::Cheated();
     ctx.r3.u64 = engine;
     ctx.r4.u64 = descriptor;
     __imp__sub_82827580(ctx, base);
