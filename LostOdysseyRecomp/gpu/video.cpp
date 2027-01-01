@@ -621,7 +621,7 @@ namespace gpu::video
         // setting changes.
         std::optional<bool> g_hdrSwapchainRefused;
         bool g_hdrSceneEnabled = false;
-        float g_hdrPaperWhiteNits = 203.0f, g_hdrPeakNits = 1000.0f;
+        float g_hdrPaperWhiteNits = 300.0f, g_hdrPeakNits = 1000.0f;
         hdr::OutputTransform g_hdrOutput;
         plume::RenderFormat g_presentationFormat = plume::RenderFormat::UNKNOWN;
         std::optional<bool> g_hdrReportedActive;

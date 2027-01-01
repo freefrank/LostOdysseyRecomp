@@ -650,7 +650,7 @@
         {"label": "350 nits", "set": {"hdr_paper_white_nits": "350"}},
         {"label": "400 nits", "set": {"hdr_paper_white_nits": "400"}}
       ],
-      "defaults": {"hdr_paper_white_nits": "203"},
+      "defaults": {"hdr_paper_white_nits": "300"},
       "when": {"hdr": "1"}
     },
     {
@@ -667,7 +667,7 @@
       "id": "hdr_peak",
       "label": "HDR manual peak",
       "choices": [
-        {"label": "203 nits", "set": {"hdr_peak_nits": "203"}},
+        {"label": "300 nits", "set": {"hdr_peak_nits": "300"}},
         {"label": "400 nits", "set": {"hdr_peak_nits": "400"}},
         {"label": "600 nits", "set": {"hdr_peak_nits": "600"}},
         {"label": "800 nits", "set": {"hdr_peak_nits": "800"}},
