@@ -1748,6 +1748,7 @@ namespace gpu::video
                 StopGpuWork(submission::VulkanState::InvalidState); return false;
             }
             native->resetSamplePositions();
+            native->resolveOcclusionQueries();
             const HRESULT result = native->d3d->Close();
             native->open = false;
             native->invalidateCachedNativeState();
