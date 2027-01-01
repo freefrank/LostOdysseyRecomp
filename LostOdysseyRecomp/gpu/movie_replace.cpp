@@ -26,6 +26,9 @@ extern "C" PPC_FUNC(__imp__sub_82813888);
 extern "C" PPC_FUNC(__imp__sub_82815010);
 extern "C" PPC_FUNC(__imp__sub_82814570);
 extern "C" PPC_FUNC(__imp__sub_82815640);
+extern "C" PPC_FUNC(__imp__sub_82CE9728);
+extern "C" PPC_FUNC(__imp__sub_82CE9100);
+extern "C" PPC_FUNC(__imp__sub_823F02A8);
 
 namespace
 {
@@ -129,6 +132,48 @@ PPC_FUNC(sub_82815248)
         LOG_INFO("movie trace: start M={:08x} '{}' lr={:08x}", movie, path, uint32_t(ctx.lr));
     __imp__sub_82815248(ctx, base);
     movie::StartReplacement(movie, Stem(path));
+}
+
+// Opening a WMV (render thread, sub_82815060). The game asks the new player for
+// the video size without checking that it exists, so a damaged movie file crashed
+// it (#834). Everything after that does check the player: the scene runs to its end
+// without the movie.
+constexpr uint32_t GuestFail = 0x80004005; // E_FAIL
+
+// Creates the player: r5 = where the game keeps it.
+PPC_FUNC(sub_82CE9728)
+{
+    const uint32_t player = ctx.r5.u32;
+    __imp__sub_82CE9728(ctx, base);
+    if (!Word(player))
+        LOG_WARNING("movie: the video file cannot be opened (error {:08x}); the scene continues without it", ctx.r3.u32);
+}
+
+// Video size: r3 = player, r4 = four words starting with width and height. The
+// game creates its frame textures in this size.
+PPC_FUNC(sub_82CE9100)
+{
+    if (!ctx.r3.u32)
+    {
+        PPC_STORE_U32(ctx.r4.u32 + 0, 1280);
+        PPC_STORE_U32(ctx.r4.u32 + 4, 720);
+        PPC_STORE_U32(ctx.r4.u32 + 8, 0);
+        PPC_STORE_U32(ctx.r4.u32 + 12, 0);
+        ctx.r3.u64 = GuestFail;
+        return;
+    }
+    __imp__sub_82CE9100(ctx, base);
+}
+
+// Player position: r3 = player. Also the frame update's first call.
+PPC_FUNC(sub_823F02A8)
+{
+    if (!ctx.r3.u32)
+    {
+        ctx.r3.s64 = int32_t(GuestFail);
+        return;
+    }
+    __imp__sub_823F02A8(ctx, base);
 }
 
 // Frame update, render thread: r3 = movie object; returns true when a new
