@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <vector>
@@ -6,12 +7,16 @@
 // EDRAM clears owed by one render target. The renderer records a clear here
 // instead of recording GPU commands at once, and runs the queue right before
 // the texture is next used: at the start of the pass that binds it, or on its
-// own framebuffer before a read or an out-of-pass write. A newer whole-target
-// clear drops the older ones it covers. Values and per-texture order never
-// change, so the result is the same as clearing at once.
+// own framebuffer before a read or an out-of-pass write. A newer clear drops
+// the older ones it covers. Values and per-texture order never change, so the
+// result is the same as clearing at once.
 namespace gpu::pending_clear {
 
-struct Rect { int32_t left = 0, top = 0, right = 0, bottom = 0; };
+struct Rect {
+    int32_t left = 0, top = 0, right = 0, bottom = 0;
+    bool operator==(const Rect&) const = default;
+    bool Covers(const Rect& o) const { return left <= o.left && top <= o.top && right >= o.right && bottom >= o.bottom; }
+};
 
 enum Aspect : uint8_t { Color = 1, Depth = 2, Stencil = 4 };
 
@@ -74,8 +79,23 @@ public:
         if (op.Whole()) {
             // Earlier clears of the covered aspects can no longer be seen.
             for (auto& old : ops_) old.aspects &= uint8_t(~op.aspects);
-            std::erase_if(ops_, [](const Op& old) { return old.aspects == 0; });
+        } else {
+            // Likewise for each covered rectangle. Every shadow of a frame clears
+            // the same few views again, and one that is not drawn in between would
+            // owe every repeat: 1330 rectangles for 19 in Uhra (#694).
+            for (auto& old : ops_) {
+                if (old.Whole() || (old.aspects & ~op.aspects)) continue;
+                if (old.rects != op.rects) {
+                    std::erase_if(old.rects, [&](const Rect& r) {
+                        return std::any_of(op.rects.begin(), op.rects.end(), [&](const Rect& n) { return n.Covers(r); });
+                    });
+                    if (!old.rects.empty()) continue;
+                }
+                Keep(old.rects); // An empty list would mean the whole texture.
+                old.aspects = 0;
+            }
         }
+        std::erase_if(ops_, [](const Op& old) { return old.aspects == 0; });
         if (!ops_.empty() && ops_.back().SameValue(op)) {
             Op& last = ops_.back();
             // A whole last clear already covers these pixels with this value.

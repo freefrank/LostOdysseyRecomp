@@ -4,6 +4,18 @@ Brief release highlights, newest first. Dates are UTC. Technical validation is r
 
 按新到旧记录简短更新，日期采用 UTC。技术验证见[开发状态](docs/STATUS.md)，后续计划见[路线图](docs/ROADMAP.zh-CN.md)。
 
+## Unreleased
+
+### English
+
+- Fixed very low frame rates in towns with many people and dynamic shadows on, most of all on AMD graphics cards (#694).
+- The importer no longer reports Disc 1 twice when the folder you scan also holds your installed game (#784).
+
+### 简体中文
+
+- 修复开启动态阴影时，人多的城镇里帧率极低的问题，AMD 显卡上最明显（#694）。
+- 扫描的文件夹里同时有已安装的游戏时，导入程序不再提示光盘 1 重复（#784）。
+
 ## [v1.2.3](https://github.com/freefrank/LostOdysseyRecomp/releases/tag/v1.2.3) — 2026-12-20
 
 ### English
