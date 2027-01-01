@@ -126,7 +126,7 @@ struct Config
     bool vsync = true;
     bool variableRefreshRate = false; // Opt-in VRR-friendly presentation; does not enable monitor/driver VRR.
     bool hdr = false; // HDR output preference; applied on the next process start.
-    uint32_t hdrPaperWhiteNits = 203; // Content reference white; Metal maps this to the system SDR white.
+    uint32_t hdrPaperWhiteNits = 300; // Content reference white; Metal maps this to the system SDR white.
     bool hdrPeakAutomatic = true; // Follow the active display's reported peak when available.
     uint32_t hdrPeakNits = 1000; // Manual peak retained independently of automatic mode.
     uint32_t scalingQuality = 1; // 0 bilinear, 1 bicubic spatial resampling, ScalingMetalFx (macOS).
