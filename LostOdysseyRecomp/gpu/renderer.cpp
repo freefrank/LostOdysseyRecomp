@@ -2655,6 +2655,22 @@ namespace gpu::renderer
                     LOG_WARNING("renderer: shader store compaction failed: {}", error);
             }
             bool initializationModuleFailure = false;
+            // A Direct3D 12 upload heap is system memory, so the GPU would fetch every
+            // vertex, index and constant over PCIe: 19 ms of GPU time per frame instead of
+            // 7 on Uhra's main street (RX 9070 XT, 4K). With Resizable BAR these buffers
+            // go to video memory. They take 1.2 GB, so cards under 8 GB keep the old place.
+            std::unique_ptr<RenderBuffer> CreateGeometryUpload(RenderBufferDesc desc)
+            {
+                const auto& caps = device->getCapabilities();
+                if (!vulkan && caps.gpuUploadHeap && !caps.uma && !getenv("LO_D3D12_NO_GPU_UPLOAD") &&
+                    device->getDescription().dedicatedVideoMemory >= 7500ull << 20) {
+                    RenderBufferDesc local = desc;
+                    local.heapType = RenderHeapType::GPU_UPLOAD;
+                    if (auto buffer = device->createBuffer(local)) return buffer;
+                }
+                return device->createBuffer(desc);
+            }
+
             bool InitFailure(const char* stage, uint64_t bytes = 0, int slot = -1) noexcept
             {
                 try {
@@ -2745,7 +2761,7 @@ namespace gpu::renderer
                     for (;;) {
                         // A bank's uniform buffer range runs up to 4 KiB past its
                         // offset, so with uboConstants the buffer carries that slack.
-                        g.uploadRing = device->createBuffer(RenderBufferDesc::UploadBuffer(kUploadRingSize + (uboConstants ? kConstantBankRange : 0),
+                        g.uploadRing = CreateGeometryUpload(RenderBufferDesc::UploadBuffer(kUploadRingSize + (uboConstants ? kConstantBankRange : 0),
                             vulkan ? RenderBufferFlag::DEVICE_ADDRESSABLE | RenderBufferFlag::INDEX | RenderBufferFlag::STORAGE |
                                 (uboConstants ? RenderBufferFlag::CONSTANT : RenderBufferFlag::NONE) : RenderBufferFlag::NONE));
                         if (!g.uploadRing) return InitFailure("upload_ring.create", kUploadRingSize, i);
@@ -2775,7 +2791,7 @@ namespace gpu::renderer
                 // Cached index conversions live in the arena too (INDEX).
                 const auto vertexFlags = RenderBufferFlag::STORAGE |
                     (vulkan ? RenderBufferFlag::DEVICE_ADDRESSABLE | RenderBufferFlag::INDEX : RenderBufferFlag::NONE);
-                vertexArena = device->createBuffer(RenderBufferDesc::UploadBuffer(gpu::render_arena::kVertexArenaSize, vertexFlags));
+                vertexArena = CreateGeometryUpload(RenderBufferDesc::UploadBuffer(gpu::render_arena::kVertexArenaSize, vertexFlags));
                 if (!vertexArena) return InitFailure("vertex_arena.create", gpu::render_arena::kVertexArenaSize);
                 if (vulkan && !vertexArena->getDeviceAddress())
                     return InitFailure("vertex_arena.device_address");
@@ -9067,11 +9083,10 @@ void main()
             // per frame in Uhra. The bound only stops growth.
             struct DepthClearMapKey {
                 uint32_t srcPitch, srcMsaa, dstPitch, dstHeight, dstMsaa, scaleWidth, scaleHeight;
-                bool coalesce;
                 DepthClearRect area;
                 bool operator==(const DepthClearMapKey& o) const {
                     return srcPitch == o.srcPitch && srcMsaa == o.srcMsaa && dstPitch == o.dstPitch && dstHeight == o.dstHeight &&
-                        dstMsaa == o.dstMsaa && scaleWidth == o.scaleWidth && scaleHeight == o.scaleHeight && coalesce == o.coalesce &&
+                        dstMsaa == o.dstMsaa && scaleWidth == o.scaleWidth && scaleHeight == o.scaleHeight &&
                         area.left == o.area.left && area.top == o.area.top && area.right == o.area.right && area.bottom == o.area.bottom;
                 }
             };
@@ -9079,7 +9094,7 @@ void main()
                 size_t operator()(const DepthClearMapKey& k) const noexcept {
                     uint64_t hash = 0xcbf29ce484222325ull;
                     for (const uint64_t v : {uint64_t(k.srcPitch) | uint64_t(k.srcMsaa) << 32, uint64_t(k.dstPitch) | uint64_t(k.dstHeight) << 32,
-                        uint64_t(k.dstMsaa) | uint64_t(k.coalesce) << 32, uint64_t(k.scaleWidth) | uint64_t(k.scaleHeight) << 32,
+                        uint64_t(k.dstMsaa), uint64_t(k.scaleWidth) | uint64_t(k.scaleHeight) << 32,
                         uint64_t(uint32_t(k.area.left)) | uint64_t(uint32_t(k.area.top)) << 32,
                         uint64_t(uint32_t(k.area.right)) | uint64_t(uint32_t(k.area.bottom)) << 32})
                         hash = (hash ^ v) * 0x100000001b3ull;
@@ -9095,7 +9110,7 @@ void main()
                 if (const auto it = depthClearMaps.find(key); it != depthClearMaps.end()) return it->second;
                 auto& mapped = depthClearScratch;
                 MapDepthClear(mapped, key.srcPitch, key.srcMsaa, key.area, key.dstPitch, key.dstHeight, key.dstMsaa);
-                if (key.coalesce) CoalesceDepthClearRects(mapped);
+                CoalesceDepthClearRects(mapped);
                 if (depthClearMaps.size() >= kDepthClearMaps) depthClearMaps.clear();
                 auto& rects = depthClearMaps[key];
                 rects.reserve(mapped.size());
@@ -13699,7 +13714,7 @@ void main()
                                 int32_t(std::ceil(maxX)), int32_t(std::ceil(maxY))};
                             const auto& mapped = MappedDepthClear({pitch, (surfaceInfo >> 16) & 3,
                                 k.pitch, target->guestHeight, target->depthMsaa, target->resolutionSize.width,
-                                target->resolutionSize.height, vulkan, sourceRect}, *target);
+                                target->resolutionSize.height, sourceRect}, *target);
                             const size_t regions = mapped.size();
                             // An empty rectangle list would mean the whole texture,
                             // so an empty mapping is skipped.

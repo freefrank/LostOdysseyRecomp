@@ -69,8 +69,8 @@ never culls. A record without a reported owner keys on its slot as before.
   `RenderDevice::createOcclusionQueryPool`,
   `RenderCommandList::beginOcclusionQuery` / `endOcclusionQuery` and the
   `occlusionQueries` / `occlusionQueryPrecise` capabilities. D3D12 uses an
-  `OCCLUSION` query heap and resolves each query into a readback buffer when it
-  ends. Vulkan uses a `VK_QUERY_TYPE_OCCLUSION` pool, begins the render pass
+  `OCCLUSION` query heap and resolves the list's queries into a readback buffer
+  right before the list closes. Vulkan uses a `VK_QUERY_TYPE_OCCLUSION` pool, begins the render pass
   before the query, uses `PRECISE` when the device supports it, and reads results
   with availability. The defaults return no pool, so Metal compiles unchanged and
   the renderer falls back to the fake counts.

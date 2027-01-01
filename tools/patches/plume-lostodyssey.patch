@@ -1,5 +1,5 @@
 diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
-index 2cdcf18..29cddfd 100644
+index 2cdcf18..a533fed 100644
 --- a/plume_d3d12.cpp
 +++ b/plume_d3d12.cpp
 @@ -6,10 +6,14 @@
@@ -315,7 +315,7 @@ index 2cdcf18..29cddfd 100644
          memcpy(results.data(), readbackData, sizeof(uint64_t) * results.size());
          readbackBuffer->unmap();
  
-+        // Each occlusion query is resolved when it ends; the counts are raw samples.
++        // The command list resolves its occlusion queries; the counts are raw samples.
 +        if (occlusion) {
 +            return;
 +        }
@@ -339,7 +339,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
  
-@@ -1878,6 +1997,8 @@ namespace plume {
+@@ -1878,8 +1997,11 @@ namespace plume {
      void D3D12CommandList::begin() {
          assert(!open);
  
@@ -347,9 +347,15 @@ index 2cdcf18..29cddfd 100644
 +        resetRootBindingStats();
          commandAllocator->Reset();
          d3d->Reset(commandAllocator, nullptr);
++        occlusionRuns.clear();
          open = true;
-@@ -1891,14 +2012,7 @@ namespace plume {
+     }
  
+@@ -1889,16 +2011,10 @@ namespace plume {
+         // It's required to reset the sample positions before the command list ends.
+         resetSamplePositions();
+ 
++        resolveOcclusionQueries();
          d3d->Close();
          open = false;
 -        targetFramebuffer = nullptr;
@@ -364,7 +370,7 @@ index 2cdcf18..29cddfd 100644
      }
      
      void D3D12CommandList::barriers(RenderBarrierStages stages, const RenderBufferBarrier *bufferBarriers, uint32_t bufferBarriersCount, const RenderTextureBarrier *textureBarriers, uint32_t textureBarriersCount) {
-@@ -2037,15 +2151,27 @@ namespace plume {
+@@ -2037,15 +2153,27 @@ namespace plume {
          assert(pipeline != nullptr);
  
          const D3D12Pipeline *interfacePipeline = static_cast<const D3D12Pipeline *>(pipeline);
@@ -394,7 +400,7 @@ index 2cdcf18..29cddfd 100644
              activeGraphicsPipeline = graphicsPipeline;
              break;
          }
-@@ -2053,6 +2179,7 @@ namespace plume {
+@@ -2053,6 +2181,7 @@ namespace plume {
              assert(d3dV4 != nullptr);
              const D3D12RaytracingPipeline *raytracingPipeline = static_cast<const D3D12RaytracingPipeline *>(interfacePipeline);
              d3dV4->SetPipelineState1(raytracingPipeline->stateObject);
@@ -402,7 +408,7 @@ index 2cdcf18..29cddfd 100644
              break;
          }
          default:
-@@ -2065,7 +2192,15 @@ namespace plume {
+@@ -2065,7 +2194,15 @@ namespace plume {
          assert(pipelineLayout != nullptr);
  
          const D3D12PipelineLayout *interfacePipelineLayout = static_cast<const D3D12PipelineLayout *>(pipelineLayout);
@@ -419,7 +425,7 @@ index 2cdcf18..29cddfd 100644
          activeComputePipelineLayout = interfacePipelineLayout;
      }
  
-@@ -2091,7 +2226,15 @@ namespace plume {
+@@ -2091,7 +2228,15 @@ namespace plume {
          assert(pipelineLayout != nullptr);
  
          const D3D12PipelineLayout *interfacePipelineLayout = static_cast<const D3D12PipelineLayout *>(pipelineLayout);
@@ -436,7 +442,7 @@ index 2cdcf18..29cddfd 100644
          activeGraphicsPipelineLayout = interfacePipelineLayout;
      }
  
-@@ -2185,11 +2328,22 @@ namespace plume {
+@@ -2185,11 +2330,22 @@ namespace plume {
              if (!viewportVector.empty()) {
                  d3d->RSSetViewports(UINT(viewportVector.size()), viewportVector.data());
              }
@@ -460,7 +466,7 @@ index 2cdcf18..29cddfd 100644
          }
      }
  
-@@ -2204,11 +2358,22 @@ namespace plume {
+@@ -2204,11 +2360,22 @@ namespace plume {
              if (!rectVector.empty()) {
                  d3d->RSSetScissorRects(UINT(rectVector.size()), rectVector.data());
              }
@@ -484,7 +490,7 @@ index 2cdcf18..29cddfd 100644
          }
      }
      
-@@ -2225,15 +2390,28 @@ namespace plume {
+@@ -2225,15 +2392,28 @@ namespace plume {
                  assert((depthReadLayout || depthWriteLayout) && "Depth target must be in depth read or write layout when setting the framebuffer.");
              }
  
@@ -516,7 +522,7 @@ index 2cdcf18..29cddfd 100644
          }
      }
  
-@@ -2247,6 +2425,10 @@ namespace plume {
+@@ -2247,6 +2427,10 @@ namespace plume {
  #   endif
      }
  
@@ -527,7 +533,7 @@ index 2cdcf18..29cddfd 100644
      void D3D12CommandList::clearColor(uint32_t attachmentIndex, RenderColor colorValue, const RenderRect *clearRects, uint32_t clearRectsCount) {
          assert(targetFramebuffer != nullptr);
          assert(attachmentIndex < targetFramebuffer->colorTargets.size());
-@@ -2287,7 +2469,19 @@ namespace plume {
+@@ -2287,7 +2471,19 @@ namespace plume {
          if (clearStencil) {
              clearFlags |= D3D12_CLEAR_FLAG_STENCIL;
          }
@@ -548,7 +554,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      void D3D12CommandList::copyBufferRegion(RenderBufferReference dstBuffer, RenderBufferReference srcBuffer, uint64_t size) {
-@@ -2312,9 +2506,14 @@ namespace plume {
+@@ -2312,9 +2508,14 @@ namespace plume {
  
          const D3D12_TEXTURE_COPY_LOCATION copyDstLocation = toD3D12(dstLocation);
          const D3D12_TEXTURE_COPY_LOCATION copySrcLocation = toD3D12(srcLocation);
@@ -565,7 +571,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      void D3D12CommandList::copyBuffer(const RenderBuffer *dstBuffer, const RenderBuffer *srcBuffer) {
-@@ -2436,16 +2635,75 @@ namespace plume {
+@@ -2436,16 +2637,92 @@ namespace plume {
          d3d->ResolveQueryData(interfaceQueryPool->d3d, D3D12_QUERY_TYPE_TIMESTAMP, queryIndex, 1, readbackBuffer->d3d, queryIndex * sizeof(uint64_t));
      }
  
@@ -582,9 +588,26 @@ index 2cdcf18..29cddfd 100644
 +
 +        const D3D12QueryPool *interfaceQueryPool = static_cast<const D3D12QueryPool *>(queryPool);
 +        assert(interfaceQueryPool->occlusion);
-+        const D3D12Buffer *readbackBuffer = static_cast<const D3D12Buffer *>(interfaceQueryPool->readbackBuffer.get());
 +        d3d->EndQuery(interfaceQueryPool->d3d, D3D12_QUERY_TYPE_OCCLUSION, queryIndex);
-+        d3d->ResolveQueryData(interfaceQueryPool->d3d, D3D12_QUERY_TYPE_OCCLUSION, queryIndex, 1, readbackBuffer->d3d, queryIndex * sizeof(uint64_t));
++
++        // Only queries that ended may be resolved, so a skipped index starts a new run.
++        if (!occlusionRuns.empty() && occlusionRuns.back().pool == interfaceQueryPool &&
++            occlusionRuns.back().first + occlusionRuns.back().count == queryIndex) {
++            ++occlusionRuns.back().count;
++        }
++        else {
++            occlusionRuns.push_back({ interfaceQueryPool, queryIndex, 1 });
++        }
++    }
++
++    void D3D12CommandList::resolveOcclusionQueries() {
++        // A resolve makes the GPU wait for the draws before it, so it must not
++        // follow every measured draw.
++        for (const OcclusionRun &run : occlusionRuns) {
++            const D3D12Buffer *readbackBuffer = static_cast<const D3D12Buffer *>(run.pool->readbackBuffer.get());
++            d3d->ResolveQueryData(run.pool->d3d, D3D12_QUERY_TYPE_OCCLUSION, run.first, run.count, readbackBuffer->d3d, run.first * sizeof(uint64_t));
++        }
++        occlusionRuns.clear();
 +    }
 +
      void D3D12CommandList::checkDescriptorHeaps() {
@@ -641,7 +664,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      void D3D12CommandList::checkTopology() {
-@@ -2529,13 +2787,26 @@ namespace plume {
+@@ -2529,13 +2806,26 @@ namespace plume {
              return;
          }
  
@@ -668,7 +691,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      void D3D12CommandList::setRootDescriptor(const D3D12PipelineLayout* activePipelineLayout, RenderBufferReference bufferReference, uint32_t rootDescriptorIndex, bool setCompute) {
-@@ -2587,11 +2858,15 @@ namespace plume {
+@@ -2587,11 +2877,15 @@ namespace plume {
  
          HRESULT res = device->d3d->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&d3d));
          if (FAILED(res)) {
@@ -685,7 +708,7 @@ index 2cdcf18..29cddfd 100644
          fenceValue = 1;
      }
  
-@@ -2614,7 +2889,7 @@ namespace plume {
+@@ -2614,7 +2908,7 @@ namespace plume {
  
          HRESULT res = device->d3d->CreateFence(1, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&d3d));
          if (FAILED(res)) {
@@ -694,7 +717,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
  
-@@ -2655,9 +2930,12 @@ namespace plume {
+@@ -2655,9 +2949,12 @@ namespace plume {
              return;
          }
  
@@ -709,7 +732,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
      }
-@@ -2668,12 +2946,23 @@ namespace plume {
+@@ -2668,12 +2965,23 @@ namespace plume {
          }
      }
  
@@ -735,7 +758,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      void D3D12CommandQueue::executeCommandLists(const RenderCommandList **commandLists, uint32_t commandListCount, RenderCommandSemaphore **waitSemaphores, uint32_t waitSemaphoreCount, RenderCommandSemaphore **signalSemaphores, uint32_t signalSemaphoreCount, RenderCommandFence *signalFence) {
-@@ -2762,7 +3051,10 @@ namespace plume {
+@@ -2762,7 +3070,10 @@ namespace plume {
  
          HRESULT res = device->allocator->CreateResource(&allocationDesc, &resourceDesc, resourceStates, nullptr, &allocation, IID_PPV_ARGS(&d3d));
          if (FAILED(res)) {
@@ -747,7 +770,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
      }
-@@ -2782,7 +3074,15 @@ namespace plume {
+@@ -2782,7 +3093,15 @@ namespace plume {
          }
  
          void *outputData = nullptr;
@@ -764,7 +787,7 @@ index 2cdcf18..29cddfd 100644
          return outputData;
      }
  
-@@ -2878,7 +3178,11 @@ namespace plume {
+@@ -2878,7 +3197,11 @@ namespace plume {
  
          HRESULT res = device->allocator->CreateResource(&allocationDesc, &resourceDesc, resourceStates, (desc.optimizedClearValue != nullptr) ? &optimizedClearValue : nullptr, &allocation, IID_PPV_ARGS(&d3d));
          if (FAILED(res)) {
@@ -777,7 +800,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
      }
-@@ -2941,7 +3245,7 @@ namespace plume {
+@@ -2941,7 +3264,7 @@ namespace plume {
  
          HRESULT res = device->allocator->CreatePool(&poolDesc, &d3d);
          if (FAILED(res)) {
@@ -786,7 +809,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
      }
-@@ -2957,7 +3261,9 @@ namespace plume {
+@@ -2957,7 +3280,9 @@ namespace plume {
      }
  
      std::unique_ptr<RenderTexture> D3D12Pool::createTexture(const RenderTextureDesc &desc) {
@@ -797,7 +820,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      // D3D12Shader
-@@ -3054,7 +3360,11 @@ namespace plume {
+@@ -3054,7 +3379,11 @@ namespace plume {
          psoDesc.pRootSignature = rootSignature->rootSignature;
          psoDesc.CS.pShaderBytecode = computeShader->d3d.data();
          psoDesc.CS.BytecodeLength = computeShader->d3d.size();
@@ -810,7 +833,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      D3D12ComputePipeline::~D3D12ComputePipeline() {
-@@ -3075,6 +3385,7 @@ namespace plume {
+@@ -3075,6 +3404,7 @@ namespace plume {
      // D3D12GraphicsPipeline
  
      D3D12GraphicsPipeline::D3D12GraphicsPipeline(D3D12Device *device, const RenderGraphicsPipelineDesc &desc) : D3D12Pipeline(device, Type::Graphics) {
@@ -818,7 +841,7 @@ index 2cdcf18..29cddfd 100644
          assert(desc.pipelineLayout != nullptr);
  
          topology = toD3D12(desc.primitiveTopology);
-@@ -3199,7 +3510,43 @@ namespace plume {
+@@ -3199,7 +3529,43 @@ namespace plume {
  
          psoDesc.InputLayout = { inputElements.data(), UINT(inputElements.size()) };
  
@@ -863,7 +886,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      D3D12GraphicsPipeline::~D3D12GraphicsPipeline() {
-@@ -3393,21 +3740,21 @@ namespace plume {
+@@ -3393,21 +3759,21 @@ namespace plume {
              const D3D12RaytracingPipeline *previousRaytracingPipeline = static_cast<const D3D12RaytracingPipeline *>(previousPipeline);
              HRESULT res = device->d3d->AddToStateObject(&pipelineDesc, previousRaytracingPipeline->stateObject, IID_PPV_ARGS(&stateObject));
              if (FAILED(res)) {
@@ -888,7 +911,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
  
-@@ -3621,13 +3968,14 @@ namespace plume {
+@@ -3621,13 +3987,14 @@ namespace plume {
          ID3DBlob *errorBlob;
          HRESULT res = D3D12SerializeRootSignature(&rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1_0, &signatureBlob, &errorBlob);
          if (FAILED(res)) {
@@ -905,7 +928,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
      }
-@@ -3673,18 +4021,16 @@ namespace plume {
+@@ -3673,18 +4040,16 @@ namespace plume {
              const D3D_SHADER_MODEL supportedShaderModels[] = { D3D_SHADER_MODEL_6_0 };
  #       endif
              D3D12_FEATURE_DATA_SHADER_MODEL dataShaderModel = {};
@@ -931,7 +954,21 @@ index 2cdcf18..29cddfd 100644
              }
  
              // Determine if the device supports sample locations.
-@@ -3754,6 +4100,7 @@ namespace plume {
+@@ -3726,6 +4091,13 @@ namespace plume {
+                 dynamicDepthBiasOption = d3d12Options16.DynamicDepthBiasSupported;
+                 gpuUploadHeapOption = d3d12Options16.GPUUploadHeapSupported;
+             }
++#       else
++            // Windows 11 24H2 offers GPU upload heaps without the Agility SDK.
++            D3D12_FEATURE_DATA_D3D12_OPTIONS16 d3d12Options16 = {};
++            res = deviceOption->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS16, &d3d12Options16, sizeof(d3d12Options16));
++            if (SUCCEEDED(res)) {
++                gpuUploadHeapOption = d3d12Options16.GPUUploadHeapSupported;
++            }
+ #       endif
+ 
+             // Check if the architecture has UMA.
+@@ -3754,6 +4126,7 @@ namespace plume {
                  adapter = adapterOption;
                  d3d = deviceOption;
                  shaderModel = dataShaderModel.HighestShaderModel;
@@ -939,7 +976,7 @@ index 2cdcf18..29cddfd 100644
                  capabilities.geometryShader = true;
                  capabilities.raytracing = rtSupportOption;
                  capabilities.raytracingStateUpdate = rtStateUpdateSupportOption;
-@@ -3790,7 +4137,7 @@ namespace plume {
+@@ -3790,7 +4163,7 @@ namespace plume {
          }
  
          if (d3d == nullptr) {
@@ -948,7 +985,7 @@ index 2cdcf18..29cddfd 100644
              return;
          }
  
-@@ -3806,7 +4153,7 @@ namespace plume {
+@@ -3806,7 +4179,7 @@ namespace plume {
  
          res = D3D12MA::CreateAllocator(&allocatorDesc, &allocator);
          if (FAILED(res)) {
@@ -957,7 +994,7 @@ index 2cdcf18..29cddfd 100644
              release();
              return;
          }
-@@ -3860,6 +4207,8 @@ namespace plume {
+@@ -3860,6 +4233,8 @@ namespace plume {
          capabilities.bufferDeviceAddress = true;
          capabilities.presentWait = true;
          capabilities.queryPools = true;
@@ -966,7 +1003,7 @@ index 2cdcf18..29cddfd 100644
          capabilities.maxTextureSize = 16384;
          capabilities.preferHDR = description.dedicatedVideoMemory > (512 * 1024 * 1024);
          capabilities.samplerMirrorClampToEdge = true;
-@@ -3881,7 +4230,7 @@ namespace plume {
+@@ -3881,7 +4256,7 @@ namespace plume {
          std::unique_ptr<D3D12CommandQueue> timestampCommandQueue = std::make_unique<D3D12CommandQueue>(this, RenderCommandListType::DIRECT);
          res = timestampCommandQueue->d3d->GetTimestampFrequency(&timestampFrequency);
          if (FAILED(res)) {
@@ -975,7 +1012,7 @@ index 2cdcf18..29cddfd 100644
          }
      }
  
-@@ -3894,7 +4243,10 @@ namespace plume {
+@@ -3894,7 +4269,10 @@ namespace plume {
      }
  
      std::unique_ptr<RenderDescriptorSet> D3D12Device::createDescriptorSet(const RenderDescriptorSetDesc &desc) {
@@ -987,7 +1024,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      std::unique_ptr<RenderShader> D3D12Device::createShader(const void *data, uint64_t size, const char *entryPointName, RenderShaderFormat format) {
-@@ -3906,11 +4258,15 @@ namespace plume {
+@@ -3906,11 +4284,15 @@ namespace plume {
      }
  
      std::unique_ptr<RenderPipeline> D3D12Device::createComputePipeline(const RenderComputePipelineDesc &desc) {
@@ -1005,7 +1042,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      std::unique_ptr<RenderPipeline> D3D12Device::createRaytracingPipeline(const RenderRaytracingPipelineDesc &desc, const RenderPipeline *previousPipeline) {
-@@ -3918,20 +4274,28 @@ namespace plume {
+@@ -3918,20 +4300,28 @@ namespace plume {
      }
  
      std::unique_ptr<RenderCommandQueue> D3D12Device::createCommandQueue(RenderCommandListType type) {
@@ -1038,7 +1075,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      std::unique_ptr<RenderAccelerationStructure> D3D12Device::createAccelerationStructure(const RenderAccelerationStructureDesc &desc) {
-@@ -3943,15 +4307,21 @@ namespace plume {
+@@ -3943,15 +4333,21 @@ namespace plume {
      }
  
      std::unique_ptr<RenderPipelineLayout> D3D12Device::createPipelineLayout(const RenderPipelineLayoutDesc &desc) {
@@ -1063,7 +1100,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      std::unique_ptr<RenderFramebuffer> D3D12Device::createFramebuffer(const RenderFramebufferDesc &desc) {
-@@ -3962,6 +4332,11 @@ namespace plume {
+@@ -3962,6 +4358,11 @@ namespace plume {
          return std::make_unique<D3D12QueryPool>(this, queryCount);
      }
  
@@ -1075,7 +1112,7 @@ index 2cdcf18..29cddfd 100644
      void D3D12Device::setBottomLevelASBuildInfo(RenderBottomLevelASBuildInfo &buildInfo, const RenderBottomLevelASMesh *meshes, uint32_t meshCount, bool preferFastBuild, bool preferFastTrace) {
          assert(meshes != nullptr);
          assert(meshCount > 0);
-@@ -4148,7 +4523,63 @@ namespace plume {
+@@ -4148,7 +4549,63 @@ namespace plume {
          return countsSupported;
      }
  
@@ -1139,7 +1176,7 @@ index 2cdcf18..29cddfd 100644
          if (d3d != nullptr) {
              d3d->Release();
              d3d = nullptr;
-@@ -4161,7 +4592,9 @@ namespace plume {
+@@ -4161,7 +4618,9 @@ namespace plume {
      }
  
      bool D3D12Device::isValid() const {
@@ -1150,7 +1187,7 @@ index 2cdcf18..29cddfd 100644
      }
  
      bool D3D12Device::beginCapture() {
-@@ -4195,7 +4628,7 @@ namespace plume {
+@@ -4195,7 +4654,7 @@ namespace plume {
  
          HRESULT res = CreateDXGIFactory2(dxgiFactoryFlags, IID_PPV_ARGS(&dxgiFactory));
          if (FAILED(res)) {
@@ -1160,7 +1197,7 @@ index 2cdcf18..29cddfd 100644
          }
  
 diff --git a/plume_d3d12.h b/plume_d3d12.h
-index 4827452..ba99892 100644
+index 4827452..d0208b7 100644
 --- a/plume_d3d12.h
 +++ b/plume_d3d12.h
 @@ -110,6 +110,9 @@ namespace plume {
@@ -1228,7 +1265,7 @@ index 4827452..ba99892 100644
          ID3D12GraphicsCommandList *d3d = nullptr;
          ID3D12GraphicsCommandList1 *d3dV1 = nullptr;
          ID3D12GraphicsCommandList4 *d3dV4 = nullptr;
-@@ -181,9 +208,34 @@ namespace plume {
+@@ -181,9 +208,41 @@ namespace plume {
          const D3D12PipelineLayout *activeGraphicsPipelineLayout = nullptr;
          const D3D12GraphicsPipeline *activeGraphicsPipeline = nullptr;
          bool descriptorHeapsSet = false;
@@ -1243,6 +1280,13 @@ index 4827452..ba99892 100644
          D3D12_PRIMITIVE_TOPOLOGY activeTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
          uint32_t activeStencilRef = 0;
          bool activeSamplePositions = false;
++        // Occlusion queries ended in this list, resolved together before it closes.
++        struct OcclusionRun {
++            const D3D12QueryPool *pool = nullptr;
++            uint32_t first = 0;
++            uint32_t count = 0;
++        };
++        std::vector<OcclusionRun> occlusionRuns;
 +        // Identical pipeline, single viewport/scissor and render-target bindings
 +        // are skipped until invalidateCachedNativeState(). Appended after the
 +        // existing members so their offsets stay unchanged.
@@ -1263,7 +1307,7 @@ index 4827452..ba99892 100644
  
          D3D12CommandList(D3D12CommandQueue *queue);
          ~D3D12CommandList() override;
-@@ -211,6 +263,7 @@ namespace plume {
+@@ -211,6 +270,7 @@ namespace plume {
          void setScissors(const RenderRect *scissorRects, uint32_t count) override;
          void setFramebuffer(const RenderFramebuffer *framebuffer) override;
          void setDepthBias(float depthBias, float depthBiasClamp, float slopeScaledDepthBias) override;
@@ -1271,12 +1315,13 @@ index 4827452..ba99892 100644
          void clearColor(uint32_t attachmentIndex, RenderColor colorValue, const RenderRect *clearRects, uint32_t clearRectsCount) override;
          void clearDepthStencil(bool clearDepth, bool clearStencil, float depthValue, uint32_t stencilValue, const RenderRect *clearRects, uint32_t clearRectsCount) override;
          void copyBufferRegion(RenderBufferReference dstBuffer, RenderBufferReference srcBuffer, uint64_t size) override;
-@@ -224,8 +277,16 @@ namespace plume {
+@@ -224,8 +284,17 @@ namespace plume {
          void discardTexture(const RenderTexture* texture) override;
          void resetQueryPool(const RenderQueryPool *queryPool, uint32_t queryFirstIndex, uint32_t queryCount) override;
          void writeTimestamp(const RenderQueryPool *queryPool, uint32_t queryIndex) override;
 +        void beginOcclusionQuery(const RenderQueryPool *queryPool, uint32_t queryIndex) override;
 +        void endOcclusionQuery(const RenderQueryPool *queryPool, uint32_t queryIndex) override;
++        void resolveOcclusionQueries();
          void checkDescriptorHeaps();
          void notifyDescriptorHeapWasChangedExternally();
 +        // Call around native command-list operations whose Plume state is not tracked.
@@ -1288,7 +1333,7 @@ index 4827452..ba99892 100644
          void checkTopology();
          void checkStencilRef();
          void checkFramebufferSamplePositions();
-@@ -262,6 +323,9 @@ namespace plume {
+@@ -262,6 +331,9 @@ namespace plume {
  
          D3D12CommandQueue(D3D12Device *device, RenderCommandListType type);
          ~D3D12CommandQueue() override;
@@ -1298,7 +1343,7 @@ index 4827452..ba99892 100644
          std::unique_ptr<RenderCommandList> createCommandList() override;
          std::unique_ptr<RenderSwapChain> createSwapChain(const RenderSwapChainDesc &desc) override;
          void executeCommandLists(const RenderCommandList **commandLists, uint32_t commandListCount, RenderCommandSemaphore **waitSemaphores, uint32_t waitSemaphoreCount, RenderCommandSemaphore **signalSemaphores, uint32_t signalSemaphoreCount, RenderCommandFence *signalFence) override;
-@@ -431,7 +495,16 @@ namespace plume {
+@@ -431,7 +503,16 @@ namespace plume {
          ~D3D12PipelineLayout() override;
      };
  
@@ -1315,7 +1360,7 @@ index 4827452..ba99892 100644
          ID3D12Device8 *d3d = nullptr;
          D3D12Interface *renderInterface = nullptr;
          IDXGIAdapter1 *adapter = nullptr;
-@@ -448,6 +521,10 @@ namespace plume {
+@@ -448,6 +529,10 @@ namespace plume {
          RenderDeviceDescription description;
          uint64_t timestampFrequency = 1;
          bool gpuUploadHeapFallback = false;
@@ -1326,7 +1371,7 @@ index 4827452..ba99892 100644
  
          D3D12Device(D3D12Interface *renderInterface, const std::string &preferredDeviceName);
          ~D3D12Device() override;
-@@ -467,6 +544,10 @@ namespace plume {
+@@ -467,6 +552,10 @@ namespace plume {
          std::unique_ptr<RenderCommandSemaphore> createCommandSemaphore() override;
          std::unique_ptr<RenderFramebuffer> createFramebuffer(const RenderFramebufferDesc &desc) override;
          std::unique_ptr<RenderQueryPool> createQueryPool(uint32_t queryCount) override;
@@ -1935,9 +1980,9 @@ index f1dd503..392922e 100644
  
          VkResult res = vmaCreateImage(device->allocator, &imageInfo, &createInfo, &vk, &allocation, &allocationInfo);
          if (res != VK_SUCCESS) {
+-            fprintf(stderr, "vmaCreateImage failed with error code 0x%X.\n", res);
 +            vk = VK_NULL_HANDLE;
 +            allocation = VK_NULL_HANDLE;
--            fprintf(stderr, "vmaCreateImage failed with error code 0x%X.\n", res);
 +            PLUME_LOG_ERROR("Vulkan", "vmaCreateImage", LogErrorDomain::VkResult, res,
 +                "width=%u height=%u depth=%u layers=%u format=%u usage=0x%X flags=0x%X",
 +                unsigned(imageInfo.extent.width), unsigned(imageInfo.extent.height), unsigned(imageInfo.extent.depth),
@@ -1970,7 +2015,9 @@ index f1dd503..392922e 100644
          viewInfo.format = format;
          viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
          viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-@@ -1050,7 +1122,10 @@ namespace plume {
+@@ -1048,17 +1120,37 @@ namespace plume {
+         viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+         viewInfo.subresourceRange = imageSubresourceRange;
          
 -        VkResult res = vkCreateImageView(device->vk, &viewInfo, nullptr, &imageView);
 +        VkResult res = vkCreateImageView(device->vk, &viewInfo, nullptr, &view);
@@ -1983,7 +2030,8 @@ index f1dd503..392922e 100644
 +        // Error outputs are undefined; publish only a successfully created view.
 +        imageView = view;
      }
-@@ -1059,6 +1134,23 @@ namespace plume {
+ 
+     std::unique_ptr<RenderTextureView> VulkanTexture::createTextureView(const RenderTextureViewDesc &desc) const {
          return std::make_unique<VulkanTextureView>(this, desc);
      }
  
@@ -3864,7 +3912,7 @@ index f1dd503..392922e 100644
 @@ -3601,11 +4659,13 @@ namespace plume {
          submitInfo.pCommandBuffers = commandBuffers.data();
          submitInfo.commandBufferCount = uint32_t(commandBuffers.size());
-
+ 
 -        const VkPipelineStageFlags waitStages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 +        // One mask per wait; generic lists may first use the resource in
 +        // compute or transfer operations, including on non-graphics queues.
@@ -3875,7 +3923,7 @@ index f1dd503..392922e 100644
 -            submitInfo.pWaitDstStageMask = &waitStages;
 +            submitInfo.pWaitDstStageMask = waitStages.data();
          }
-
+ 
          if (!signalSemaphoreVector.empty()) {
 @@ -3626,7 +4686,7 @@ namespace plume {
          }
@@ -3915,7 +3963,7 @@ index f1dd503..392922e 100644
      }
 @@ -3698,18 +4758,22 @@ namespace plume {
      }
-
+ 
      std::unique_ptr<RenderTexture> VulkanPool::createTexture(const RenderTextureDesc &desc) {
 -        return std::make_unique<VulkanTexture>(device, this, desc);
 +        auto object = std::make_unique<VulkanTexture>(device, this, desc);
