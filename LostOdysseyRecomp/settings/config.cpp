@@ -358,8 +358,6 @@ Config Read()
     }
     if (!hasAntialiasing) value.antialiasing = value.fxaa ? 1u : 0u;
     if (!hasEncounterRate && legacyNoEncounters) value.encounterRate = EncounterRate::None;
-    // Every save writes this key, so a player who has HDR off carries the default up to v1.2.3.
-    if (!value.hdr && value.hdrPaperWhiteNits == 203) value.hdrPaperWhiteNits = Config{}.hdrPaperWhiteNits;
     // Profiles written before automatic peak detection use their stored peak
     // as an explicit choice. A fresh profile follows the current display.
     if (hasHdrPeakNits && !hasHdrPeakAuto) value.hdrPeakAutomatic = false;
