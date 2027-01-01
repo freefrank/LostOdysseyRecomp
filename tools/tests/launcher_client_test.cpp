@@ -140,6 +140,7 @@ int main() {
     server.Send("{\"t\":\"list\",\"achievements\":[]}\nnot json\n{\"t\":\"qu");
     server.Send("iet\"}\n");
     CHECK(Becomes(true));
+    CHECK(server.Next() == Json({{"t", "list_ok"}, {"rules", 0}, {"boards", 0}, {"presence", false}}));
 
     // An award counts once until a save is loaded; cheats are reported once.
     launcher::Award(5);

@@ -106,8 +106,10 @@ private:
         input_.append(reinterpret_cast<const char*>(bytes.data()), size_t(count));
         for (size_t end; (end = input_.find('\n')) != std::string::npos; input_.erase(0, end + 1)) {
             const auto message = Json::parse(input_.begin(), input_.begin() + ptrdiff_t(end), nullptr, false);
-            // The list and the memory viewer's requests are for games with memory rules.
-            if (message.is_object() && message.value("t", Json()) == "quiet") quiet_ = true;
+            const auto type = message.is_object() ? message.value("t", Json()) : Json();
+            if (type == "quiet") quiet_ = true;
+            // The list's rules are for games read from memory; this one has none to check.
+            else if (type == "list" && !Send(Line({{"t", "list_ok"}, {"rules", 0}, {"boards", 0}, {"presence", false}}))) return false;
         }
         if (input_.size() > MaxInput) input_.clear();
         return true;
