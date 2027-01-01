@@ -63,6 +63,21 @@ outputs and ccache are cached with toolchain, SDL and configuration identities;
 see [CI caches](notes/ci.md#caches). A hosted build, package check or headless load
 does not establish gameplay or macOS 15 runtime acceptance.
 
+### v1.2.8 image
+
+The v1.2.8 release was published at 2027-01-01T10:44:46Z from tag `v1.2.8` at
+`95f891b2` ([release record](STATUS.md#v128-published--2027-01-01)). The image
+was built by the macOS Release job of GitHub Actions run 53124398461, on a
+GitHub-hosted macOS runner, not on the maintainer's Mac. The run succeeded in
+every job. The asset `LostOdysseyRecomp-macos-arm64-v1.2.8.dmg` is 65,752,828
+bytes. GitHub reports its SHA-256 as
+`5adcf13989543e389feaa2792dd3396d07e4895ce45b69fd780ae22422188966`; the public
+link answered HTTP 200 with the same size, and the file was not downloaded again
+for this record.
+
+Limits: no game run with this image is recorded. No macOS device run is recorded
+for this release.
+
 ### v1.2.3 image
 
 The v1.2.3 release was published at 2026-12-20T11:40:52Z from tag `v1.2.3` at
