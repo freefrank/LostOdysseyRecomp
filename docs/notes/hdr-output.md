@@ -23,6 +23,8 @@ Vulkan requests FP16 extended-linear or packed ten-bit HDR10/PQ only when the ac
 
 The SDR screenshot/preview path remains an explicitly gamma-encoded preview of the linear output. It is useful for checking fallback and tone-map continuity, but it is not an HDR display capture.
 
+Extended scenes decode colors up to white with the sRGB curve, like SDR and movie frames (#744); only highlights above white use gamma 2.2.
+
 For the platform API background, see Microsoft's [High Dynamic Range](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range) guidance and Apple's [Performing your own tone mapping](https://developer.apple.com/documentation/metal/performing-your-own-tone-mapping).
 
 ## Current validation
