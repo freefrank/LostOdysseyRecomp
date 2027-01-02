@@ -15,6 +15,7 @@ namespace settings
 inline constexpr uint32_t MenuAnimationRates[] = {1, 2, 4};
 // Debug Menu -> Cheats -> Battle -> Skip battle animation. Stable settings.ini values (battle_intro_skip).
 enum class BattleIntroSkip : uint32_t { Off, Press, Always };
+enum class PerfectRing : uint32_t { Off, Assisted, Automatic };
 inline constexpr BattleIntroSkip ValidBattleIntroSkip(BattleIntroSkip mode)
 {
     return uint32_t(mode) <= uint32_t(BattleIntroSkip::Always) ? mode : BattleIntroSkip::Off;
@@ -198,6 +199,7 @@ struct Config
     EncounterRate encounterRate = EncounterRate::Normal; // Debug-only walking encounters.
     bool battleExpDouble = false; // Debug-only battle reward preference.
     BattleIntroSkip battleIntroSkip = BattleIntroSkip::Off; // Debug-only battle intro skip.
+    PerfectRing perfectRing = PerfectRing::Off;
     // Debug-menu fast-forward, persisted like saveAnywhere: switch, 0 Hold / 1 Toggle,
     // multiplier (one of debug_menu::fast_forward::Rates).
     bool fastForward = false;
@@ -217,6 +219,7 @@ bool SaveSaveAnywhere(bool enabled);
 bool SaveEncounterRate(EncounterRate rate);
 bool SaveBattleExpDouble(bool enabled);
 bool SaveBattleIntroSkip(BattleIntroSkip mode);
+bool SavePerfectRing(PerfectRing mode);
 bool SaveFastForward(bool enabled, uint32_t mode, uint32_t rate, bool keepAudioPitch, uint32_t button);
 bool SaveMenuAnimationRate(uint32_t rate);
 // Cheap, thread-safe read for the camp-menu tween hook.

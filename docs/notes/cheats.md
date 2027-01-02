@@ -36,6 +36,13 @@ a selector or confirmation before closing F1.
   prompt at the start of a random walking battle; the game's cancel button skips
   the intro. Always skips it with no prompt. Boss, story and scripted battles
   keep their intro. Details: [Battle intro skip](battle-intro-skip.md).
+- Battle: **Perfect Ring** saves `perfect_ring` in `settings.ini`: Off (0, default),
+  Assisted (1, press RT to start) or Automatic (2, no press needed). Both assistance
+  modes use the active ring's score table to time the release. Like other gameplay
+  assists, this does not require **Allow memory edits**: it only adjusts the current
+  attack's trigger and, if a frame skips the window, its transient ring progress.
+  It never edits the score table or saved character data. Regenerate the PPC
+  sources after updating to include the new `PerfectRingInput` hook.
 - Developer: experimental retail EDIT MENU flag, accessed by LT+RT after
   closing F1. Exit the retail editor before switching the option off. This is
   not the prototype debug menu and does not implement the CT's five native

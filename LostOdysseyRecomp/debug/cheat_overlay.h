@@ -4,6 +4,7 @@
 #include "no_encounters.h"
 #include "battle_exp.h"
 #include "battle_intro_skip_setting.h"
+#include "perfect_ring.h"
 #include "../host_ui/rasterizer.h"
 #include "../settings/config.h"
 #include "controller_hint.h"
@@ -41,6 +42,12 @@ inline unsigned EncounterRateIndex() {
 }
 inline constexpr const wchar_t* BattleExpLabel[] = {L"Battle EXP ×2",L"战斗 EXP ×2"};
 inline constexpr const wchar_t* BattleIntroSkipLabel[] = {L"Skip battle animation",L"跳过战斗动画"};
+inline constexpr const wchar_t* PerfectRingValues[][2] = {
+    {L"Off",L"关闭"}, {L"Assisted",L"辅助"}, {L"Automatic",L"自动"}};
+inline constexpr const wchar_t* PerfectRingHelp[][2] = {
+    {L"Off: time the ring release yourself.",L"关闭：自行掌握松开扳机的时机。"},
+    {L"Assisted: press RT during a ring attack. The game releases for Perfect.",L"辅助：攻击时按下 RT，自动在完美时机松开。"},
+    {L"Automatic: aim for Perfect on every ring attack without pressing RT.",L"自动：无需按 RT，自动完成完美判定。"}};
 // Indexed by settings::BattleIntroSkip.
 inline constexpr const wchar_t* BattleIntroSkipValues[][2] = {
     {L"Off",L"关闭"}, {L"Press to skip",L"按键跳过"}, {L"Always",L"总是跳过"}};
@@ -77,7 +84,7 @@ struct Model {
     Request request;
     std::wstring notice;
     unsigned menuAnimationRate=1;
-    unsigned Rows() const { constexpr unsigned rows[]={13,8,6,5,7,2,2}; return rows[category]; }
+    unsigned Rows() const { constexpr unsigned rows[]={13,8,6,5,7,3,2}; return rows[category]; }
     void ChangeCategory(int direction) { category=Wrap(category,direction,unsigned(std::size(Categories))); row=0; }
     std::span<const cheats::data::Entry> EquipmentList() const {
         if (equipmentSlot==0) return cheats::data::Weapons;
@@ -233,6 +240,8 @@ struct Model {
         } else if(category==BattleCategory) {
             if(row==1) debug_menu::SetBattleIntroSkip(settings::BattleIntroSkip(Wrap(unsigned(debug_menu::GetBattleIntroSkip()),
                 direction,unsigned(std::size(BattleIntroSkipValues)))));
+            if(row==2) debug_menu::SetPerfectRing(settings::PerfectRing(Wrap(unsigned(debug_menu::GetPerfectRing()),
+                direction,unsigned(std::size(PerfectRingValues)))));
         } else if(category==DeveloperCategory && row==1 && activate) {
             const auto s=cheats::session.Get();
             if(s.editorRequested)cheats::session.SetEditor(false);
@@ -351,6 +360,7 @@ inline void Render(host_ui::Rasterizer& r,const Model& m,bool zh,int x,int y,int
         row(6,zh ? L"设为场景角色（实验性）" : L"Set field character (experimental)",L"",writable);
     } else if(m.category==BattleCategory) {
         row(1,BattleIntroSkipLabel[zh],BattleIntroSkipValues[unsigned(debug_menu::GetBattleIntroSkip())][zh]);
+        row(2,zh ? L"完美判定" : L"Perfect Ring",PerfectRingValues[unsigned(debug_menu::GetPerfectRing())][zh]);
     } else if(m.category==DeveloperCategory) {
         row(1,zh ? L"原版场景编辑器" : L"Retail field editor",s.editorRequested ? (s.editorApplied ? L"ON":L"PENDING") : (s.editorApplied ? L"STOPPING":L"OFF"),writable);
         drawText(rx+12,y+94,zh ? L"实验性：LT + RT 尝试打开原版 EDIT MENU" : L"Experimental: try LT + RT for retail EDIT MENU",rw-24,gold);
@@ -383,7 +393,8 @@ inline void Render(host_ui::Rasterizer& r,const Model& m,bool zh,int x,int y,int
             value.erase(0,n);while(!value.empty() && value.front()==L' ')value.erase(0,1);
         }
     };
-    const auto quickHelp=m.category==0 ? QuickToolHelp(m.row,zh):nullptr;
+    const auto quickHelp=m.category==BattleCategory && m.row==2 ? PerfectRingHelp[unsigned(debug_menu::GetPerfectRing())][zh]
+        : m.category==0 ? QuickToolHelp(m.row,zh):nullptr;
     paragraph(x,y+296,quickHelp ? quickHelp
         : (playStation && m.category==2)
         ? (zh ? L"选择物品：按确定键打开可翻页列表；修改后在游戏内整理物品以刷新。"

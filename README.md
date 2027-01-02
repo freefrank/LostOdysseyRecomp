@@ -174,6 +174,8 @@ Press **F1**, or **LB+RB** on a controller (**L1+R1** on PlayStation layouts), t
 | **Battle** | **Skip battle animation**: **Off** (default), **Press to skip** or **Always**. Press to skip: a skip prompt shows as soon as a random battle starts; press the cancel button while it shows to skip the intro. Always: random battles skip the intro with no prompt and no press. Bosses and story battles keep their intro. |
 | **Developer** | The original **EDIT MENU**: enable it, close F1, press **LT+RT**. |
 
+**Battle → Perfect Ring** is **Off** by default. In **Assisted**, press RT (keyboard: R) during a ring attack and the game times the release for you. **Automatic** handles both the press and release. Your choice is saved.
+
 **Menu animations** sets camp menu opening, closing and submenu transitions to **Normal (1×)**, **Fast (2×)** or **Faster (4×)**. The choice is saved; **Normal** is the default. Gameplay and audio keep their usual speed.
 
 **Fast-forward** runs at 2×–8× while you hold the selected button (**Hold**) or after you press it (**Toggle**). Set it in **Cheats** → **Fast-forward button** (next to **Speed mode**); choose LT (default) or LB. With LT selected, holding RT at the same time blocks fast-forward; with LB selected, RB does. **Fast-forward audio** defaults to **Keep pitch**; choose **Speed up** to raise the pitch with the speed. The choices are saved.

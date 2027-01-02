@@ -167,6 +167,12 @@ invalid_instructions = [
 ]
 
 [[midasm_hook]]
+name = "PerfectRingInput"
+address = 0x82B15BB8
+registers = ["r31", "f31"]
+after_instruction = false
+
+[[midasm_hook]]
 name = "HorPlusViewProjection"
 address = 0x82301DA0
 registers = ["r1", "r31"]

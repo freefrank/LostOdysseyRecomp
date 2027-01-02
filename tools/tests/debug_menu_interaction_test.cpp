@@ -45,6 +45,7 @@ struct MockServices
     bool battleExpDouble = false;
     settings::BattleIntroSkip battleIntroSkip = settings::BattleIntroSkip::Off;
     int battleIntroSkipSaveCalls = 0;
+    settings::PerfectRing perfectRing = settings::PerfectRing::Off;
     bool everyStep = false;
     bool allowVictory = true;
     bool victoryRequested = false;
@@ -129,6 +130,8 @@ void SetEncounterRate(settings::EncounterRate rate)
 bool BattleExpDoubleEnabled() { return g_mock.battleExpDouble; }
 void SetBattleExpDoubleEnabled(bool enabled) { g_mock.battleExpDouble = enabled; }
 settings::BattleIntroSkip GetBattleIntroSkip() { return g_mock.battleIntroSkip; }
+settings::PerfectRing GetPerfectRing() { return g_mock.perfectRing; }
+void SetPerfectRing(settings::PerfectRing mode) { g_mock.perfectRing = mode; }
 void SetBattleIntroSkip(settings::BattleIntroSkip mode)
 {
     g_mock.battleIntroSkip = mode;
@@ -619,6 +622,34 @@ int main()
     Require(g_mock.encounterRate == settings::EncounterRate::None && !g_mock.battleExpDouble &&
             !debug_menu::cheats::session.Get().enabled,
         "Skip battle animation changed another option or enabled memory edits");
+    debug_menu::HandleInput(debug_menu::InputAction::Down);
+    debug_menu::HandleInput(debug_menu::InputAction::Confirm);
+    Require(g_mock.perfectRing == settings::PerfectRing::Assisted, "Perfect Ring should switch to Assisted");
+    debug_menu::RenderOverlay(rasterizer);
+    debug_menu::HandleInput(debug_menu::InputAction::Right);
+    Require(g_mock.perfectRing == settings::PerfectRing::Automatic, "Perfect Ring should switch to Automatic");
+    debug_menu::HandleInput(debug_menu::InputAction::Right);
+    Require(g_mock.perfectRing == settings::PerfectRing::Off && g_mock.battleIntroSkipSaveCalls == 6,
+        "Perfect Ring should wrap without changing skip mode");
+    using settings::PerfectRing;
+    Require(!debug_menu::AssistRing(PerfectRing::Off,1,1), "Off must not intervene");
+    Require(!debug_menu::AssistRing(PerfectRing::Assisted,0,0), "Assisted must wait for RT");
+    Require(debug_menu::AssistRing(PerfectRing::Assisted,0,0.5), "Assisted ignored RT");
+    Require(debug_menu::AssistRing(PerfectRing::Assisted,1,0), "Early release interrupted assistance");
+    Require(debug_menu::AssistRing(PerfectRing::Automatic,0,0), "Automatic should not require RT");
+    Require(!debug_menu::AssistRing(PerfectRing::Automatic,2,1), "Already released ring restarted");
+    auto grade = [](unsigned i) { return i >= 98 ? 2 : 0; };
+    Require(debug_menu::PerfectRelease(94,true,false,[](unsigned i){return i == 97 ? 2 : 1;}) == 97,
+        "Use the active ring's table rather than assuming 100 is Perfect");
+    Require(!debug_menu::RingSpanValid(0,0x48) && !debug_menu::RingSpanValid(0xfffffffc,404)
+            && !debug_menu::RingSpanValid(0x10001,404) && debug_menu::RingSpanValid(0x10000,404),
+        "Invalid ring memory range accepted");
+    Require(debug_menu::PerfectRelease(97.9f,false,false,grade) == debug_menu::RingHold, "Premature release");
+    Require(debug_menu::PerfectRelease(98.2f,false,false,grade) == 98, "Missed Perfect");
+    Require(debug_menu::PerfectRelease(96,true,false,grade) == 100, "Missed frame crossing");
+    Require(debug_menu::PerfectRelease(10,false,true,grade) == 100, "Missed timeout");
+    Require(debug_menu::PerfectRelease(10,false,true,[](unsigned){return 0;}) == debug_menu::RingUnchanged, "Invented Perfect");
+    Require(debug_menu::PerfectRelease(101,false,true,grade) == debug_menu::RingUnchanged, "Invalid progress changed input");
     // Developer follows Battle: its editor row still asks for memory edits first.
     debug_menu::HandleInput(debug_menu::InputAction::NextCategory);
     debug_menu::HandleInput(debug_menu::InputAction::Down);

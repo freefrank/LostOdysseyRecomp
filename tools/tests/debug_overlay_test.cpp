@@ -25,6 +25,7 @@ std::atomic<bool> g_saveAnywhere{false};
 std::atomic<bool> g_playStation{false};
 std::atomic<settings::EncounterRate> g_encounterRate{settings::EncounterRate::Normal};
 std::atomic<settings::BattleIntroSkip> g_battleIntroSkip{settings::BattleIntroSkip::Off};
+std::atomic<settings::PerfectRing> g_perfectRing{settings::PerfectRing::Off};
 std::atomic<bool> g_everyStep{false};
 std::atomic<uint32_t> g_debugLanguage{0};
 std::atomic<const wchar_t*> g_resetRefusal{nullptr};
@@ -123,6 +124,8 @@ bool BattleExpDoubleEnabled() { return false; }
 void SetBattleExpDoubleEnabled(bool) {}
 settings::BattleIntroSkip GetBattleIntroSkip() { return g_battleIntroSkip.load(); }
 void SetBattleIntroSkip(settings::BattleIntroSkip mode) { g_battleIntroSkip = mode; }
+settings::PerfectRing GetPerfectRing() { return g_perfectRing.load(); }
+void SetPerfectRing(settings::PerfectRing mode) { g_perfectRing = mode; }
 bool EncounterEveryStepEnabled() { return g_everyStep.load(); }
 void SetEncounterEveryStepEnabled(bool enabled) { g_everyStep = enabled; }
 bool RequestVictory() { return true; }
@@ -379,6 +382,12 @@ int main(int argc, char** argv)
     capture("battle-intro-skip-always-en.ppm");
     debug_menu::HandleInput(debug_menu::InputAction::Right); // Restore Off
     Require(g_battleIntroSkip == settings::BattleIntroSkip::Off, "Skip battle animation did not wrap to Off");
+    debug_menu::HandleInput(debug_menu::InputAction::Down);
+    debug_menu::HandleInput(debug_menu::InputAction::Left);
+    Require(g_perfectRing == settings::PerfectRing::Automatic, "Perfect Ring did not wrap to Automatic");
+    renderFrame();
+    debug_menu::HandleInput(debug_menu::InputAction::Right);
+    Require(g_perfectRing == settings::PerfectRing::Off, "Perfect Ring did not wrap to Off");
     debug_menu::HandleInput(debug_menu::InputAction::NextCategory); // Developer
     debug_menu::HandleInput(debug_menu::InputAction::NextCategory); // Back to Quick tools
     debug_menu::HandleInput(debug_menu::InputAction::NextCategory);
