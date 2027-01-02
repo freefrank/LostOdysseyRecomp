@@ -198,6 +198,7 @@ struct Config
     EncounterRate encounterRate = EncounterRate::Normal; // Debug-only walking encounters.
     bool battleExpDouble = false; // Debug-only battle reward preference.
     BattleIntroSkip battleIntroSkip = BattleIntroSkip::Off; // Debug-only battle intro skip.
+    bool skillDetails = false; // Debug-only exact numbers in skill descriptions.
     // Debug-menu fast-forward, persisted like saveAnywhere: switch, 0 Hold / 1 Toggle,
     // multiplier (one of debug_menu::fast_forward::Rates).
     bool fastForward = false;
@@ -217,6 +218,7 @@ bool SaveSaveAnywhere(bool enabled);
 bool SaveEncounterRate(EncounterRate rate);
 bool SaveBattleExpDouble(bool enabled);
 bool SaveBattleIntroSkip(BattleIntroSkip mode);
+bool SaveSkillDetails(bool enabled);
 bool SaveFastForward(bool enabled, uint32_t mode, uint32_t rate, bool keepAudioPitch, uint32_t button);
 bool SaveMenuAnimationRate(uint32_t rate);
 // Cheap, thread-safe read for the camp-menu tween hook.
