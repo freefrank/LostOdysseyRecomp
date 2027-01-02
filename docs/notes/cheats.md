@@ -36,6 +36,12 @@ a selector or confirmation before closing F1.
   prompt at the start of a random walking battle; the game's cancel button skips
   the intro. Always skips it with no prompt. Boss, story and scripted battles
   keep their intro. Details: [Battle intro skip](battle-intro-skip.md).
+- Battle/Field: **Treasure markers**, Off (default), saved at once as
+  `treasure_markers` in `settings.ini`. Marks unopened treasures of the
+  loaded areas on the field minimap: orange item, yellow money, purple circle
+  for a treasure the Magic-Powered Locator currently shows. A triangle means more than
+  220 units above or below. Treasures the game doesn't offer yet (locked or
+  hidden) are not shown. Details: [Treasure markers](treasure-markers.md).
 - Developer: experimental retail EDIT MENU flag, accessed by LT+RT after
   closing F1. Exit the retail editor before switching the option off. This is
   not the prototype debug menu and does not implement the CT's five native

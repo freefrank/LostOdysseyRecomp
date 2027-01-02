@@ -4,6 +4,7 @@
 #include "no_encounters.h"
 #include "battle_exp.h"
 #include "battle_intro_skip_setting.h"
+#include "treasure_markers.h"
 #include "../host_ui/rasterizer.h"
 #include "../settings/config.h"
 #include "controller_hint.h"
@@ -17,7 +18,7 @@ enum class Picker { None, Character, Item, Skill, Equipment };
 inline constexpr const wchar_t* Categories[][2] = {
     {L"Quick tools",L"快捷操作"}, {L"Characters",L"角色与技能"},
     {L"Inventory",L"物品与素材"}, {L"Equipment",L"装备"},
-    {L"Party",L"队伍"}, {L"Battle",L"战斗"},
+    {L"Party",L"队伍"}, {L"Battle/Field",L"战斗与场景"},
     {L"Developer",L"开发者"}};
 inline constexpr unsigned BattleCategory = 5, DeveloperCategory = 6;
 inline constexpr int CategoryColumnWidth = 142;
@@ -53,6 +54,11 @@ inline constexpr const wchar_t* BattleIntroSkipHelp[][2] = {
     {L"Always: random battles skip the intro with no button press. Boss and story battles keep their intro.",
      L"总是跳过：随机战斗自动跳过开场，无需按键。首领战与剧情战斗保留开场。"}};
 static_assert(std::size(BattleIntroSkipValues)==std::size(BattleIntroSkipHelp));
+inline constexpr unsigned TreasureMarkersRow = 2;
+inline constexpr const wchar_t* TreasureMarkersLabel[] = {L"Treasure markers",L"宝物标记"};
+inline constexpr const wchar_t* TreasureMarkersHelp[] = {
+    L"Minimap marks for unopened treasures: orange item, yellow money, purple circle Locator treasure. Triangle: other floor.",
+    L"在小地图上标出未拾取的宝物：橙色为物品，黄色为金钱，紫色圆圈为 Locator 宝物。三角形表示在其他楼层。"};
 inline constexpr const wchar_t* MenuAnimationLabel[] = {L"Menu animations",L"菜单动画"};
 inline constexpr const wchar_t* MenuAnimationValues[][2] = {
     {L"Normal (1x)",L"正常 (1x)"}, {L"Fast (2x)",L"快速 (2x)"}, {L"Faster (4x)",L"更快 (4x)"}};
@@ -77,7 +83,7 @@ struct Model {
     Request request;
     std::wstring notice;
     unsigned menuAnimationRate=1;
-    unsigned Rows() const { constexpr unsigned rows[]={13,8,6,5,7,2,2}; return rows[category]; }
+    unsigned Rows() const { constexpr unsigned rows[]={13,8,6,5,7,3,2}; return rows[category]; }
     void ChangeCategory(int direction) { category=Wrap(category,direction,unsigned(std::size(Categories))); row=0; }
     std::span<const cheats::data::Entry> EquipmentList() const {
         if (equipmentSlot==0) return cheats::data::Weapons;
@@ -233,6 +239,8 @@ struct Model {
         } else if(category==BattleCategory) {
             if(row==1) debug_menu::SetBattleIntroSkip(settings::BattleIntroSkip(Wrap(unsigned(debug_menu::GetBattleIntroSkip()),
                 direction,unsigned(std::size(BattleIntroSkipValues)))));
+            else if(row==TreasureMarkersRow)
+                treasure_markers::SetEnabled(!treasure_markers::Enabled());
         } else if(category==DeveloperCategory && row==1 && activate) {
             const auto s=cheats::session.Get();
             if(s.editorRequested)cheats::session.SetEditor(false);
@@ -351,6 +359,7 @@ inline void Render(host_ui::Rasterizer& r,const Model& m,bool zh,int x,int y,int
         row(6,zh ? L"设为场景角色（实验性）" : L"Set field character (experimental)",L"",writable);
     } else if(m.category==BattleCategory) {
         row(1,BattleIntroSkipLabel[zh],BattleIntroSkipValues[unsigned(debug_menu::GetBattleIntroSkip())][zh]);
+        row(TreasureMarkersRow,TreasureMarkersLabel[zh],treasure_markers::Enabled() ? L"ON":L"OFF");
     } else if(m.category==DeveloperCategory) {
         row(1,zh ? L"原版场景编辑器" : L"Retail field editor",s.editorRequested ? (s.editorApplied ? L"ON":L"PENDING") : (s.editorApplied ? L"STOPPING":L"OFF"),writable);
         drawText(rx+12,y+94,zh ? L"实验性：LT + RT 尝试打开原版 EDIT MENU" : L"Experimental: try LT + RT for retail EDIT MENU",rw-24,gold);
@@ -383,7 +392,8 @@ inline void Render(host_ui::Rasterizer& r,const Model& m,bool zh,int x,int y,int
             value.erase(0,n);while(!value.empty() && value.front()==L' ')value.erase(0,1);
         }
     };
-    const auto quickHelp=m.category==0 ? QuickToolHelp(m.row,zh):nullptr;
+    const auto quickHelp=m.category==0 ? QuickToolHelp(m.row,zh)
+        : (m.category==BattleCategory && m.row==TreasureMarkersRow) ? TreasureMarkersHelp[zh] : nullptr;
     paragraph(x,y+296,quickHelp ? quickHelp
         : (playStation && m.category==2)
         ? (zh ? L"选择物品：按确定键打开可翻页列表；修改后在游戏内整理物品以刷新。"

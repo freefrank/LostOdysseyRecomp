@@ -80,6 +80,7 @@ void SavePpm(const std::filesystem::path& path, const host_ui::PixelBuffer& fram
 }
 
 namespace hid { bool UsesPlayStationPrompts() { return g_playStation.load(); } }
+namespace debug_menu::treasure_markers { bool Enabled() { return false; } void SetEnabled(bool) {} }
 
 namespace settings
 {

@@ -248,5 +248,9 @@ public:
 };
 inline Session session;
 void Tick(PPCContext& ctx, uint8_t* base);
+// Game thread only: PlayData pointer returned by the guest GEngine getter
+// (vtable+0x160), or 0. Calls guest code; ctx is restored.
+uint32_t CurrentPlayData(PPCContext& ctx, uint8_t* base);
+bool GuestRangeValid(uint32_t p, uint32_t length);
 void PollHostControls();
 } // namespace debug_menu::cheats

@@ -93,6 +93,7 @@ Check current status first for implementation, validation, acceptance and releas
 |---|---|
 | [Battle intro skip: intro phase, press-to-skip, input latch and sounds](battle-intro-skip.md) | Reference |
 | [Built-in cheats and LT speed control](cheats.md) | Reference |
+| [Treasure markers on the field minimap](treasure-markers.md) · [简体中文](treasure-markers.zh-CN.md) | Reference |
 | [Multiple controllers and keyboard input](controller-input.md) | Reference |
 | [Debug Map ID and Localized Names (2026-09-05)](debug-map-info.md) · [简体中文](debug-map-info.zh-CN.md) | Reference |
 | [Debug character teleport: reverse-engineering basis and validation boundaries (2026-09-04)](debug-teleport.md) · [简体中文](debug-teleport.zh-CN.md) | Historical |
